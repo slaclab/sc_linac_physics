@@ -18,8 +18,8 @@ That matters because /home, and so /home/physics/srf, is NFS v4
 HDF5's file locking is unreliable.
 """
 
-import logging
 import os
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -41,8 +41,6 @@ from sc_linac_physics.utils.platform_paths import get_srf_base_dir
 SETTLE = timedelta(days=1)
 
 STORED_COLUMNS = [c for c in archiver.COLUMNS if c != "valid"]
-
-logger = logging.getLogger(__name__)
 
 
 def get_archiver_cache_dir() -> Path:
@@ -75,7 +73,10 @@ class ArchiverStore:
         end = archiver._aware(end).astimezone(timezone.utc)
         before: Optional[pd.DataFrame] = None
         last = None
+        began, months, from_disk, samples = time.monotonic(), 0, 0, 0
         for month_start, month_end in _months(start, end):
+            months += 1
+            from_disk += self.path(pv, month_start).exists()
             frame = self._month(pv, month_start, month_end, start, end)
             # A month can start with the sample before it, which the month
             # before already returned.
@@ -93,9 +94,20 @@ class ArchiverStore:
             if before is not None:
                 body = pd.concat([before, body])
                 before = None
+            samples += len(body)
             yield _with_valid(body)
         if before is not None:
+            samples += 1
             yield _with_valid(before)
+        archiver.get_logger().info(
+            "cache: %s %s: %d samples, %d of %d month(s) from disk, %.2f s",
+            pv,
+            archiver._span(start, end),
+            samples,
+            from_disk,
+            months,
+            time.monotonic() - began,
+        )
 
     def read(self, pv: str, start: datetime, end: datetime) -> pd.DataFrame:
         """The PV's samples from start to end as one DataFrame."""
@@ -252,15 +264,24 @@ class ArchiverStore:
         read, lo..hi (default start..end) is fetched without it.
         """
         if self._cache(path, pv, start, end):
+            log = archiver.get_logger()
             try:
-                return pq.read_table(path).to_pandas()
+                frame = pq.read_table(path).to_pandas()
             except OSError as e:
-                logger.warning(
-                    "archiver cache: cannot read %s (%s); fetching %s without it",
+                log.warning(
+                    "cache: cannot read %s (%s); fetching %s without it",
                     path,
                     e,
                     pv,
                 )
+            else:
+                log.debug(
+                    "cache: %s %s from %s",
+                    pv,
+                    archiver._span(start, end),
+                    path,
+                )
+                return frame
         return _join(archiver.iter_range_chunks(pv, lo or start, hi or end))
 
     def _cache(
@@ -271,13 +292,20 @@ class ArchiverStore:
         Never reads the file back, so fill() holds about one chunk per PV.
         Returns False, with a warning, if the cache can't be used.
         """
+        log = archiver.get_logger()
         try:
             if _exists(path):
                 return True
             _write_atomically(path, archiver.iter_range_chunks(pv, start, end))
         except OSError as e:
-            logger.warning("archiver cache: cannot write %s (%s)", path, e)
+            log.warning("cache: cannot write %s (%s)", path, e)
             return False
+        log.info(
+            "cache: wrote %s %s, %.0f kB",
+            pv,
+            archiver._span(start, end),
+            path.stat().st_size / 1e3,
+        )
         return True
 
 
