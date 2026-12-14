@@ -2,6 +2,51 @@
 
 <!-- version list -->
 
+## v9.69.0 (2026-12-14)
+
+### Bug Fixes
+
+- **archiver**: Count a cache path that can't be checked as a miss
+  ([#498](https://github.com/slaclab/sc_linac_physics/pull/498),
+  [`a9741fd`](https://github.com/slaclab/sc_linac_physics/commit/a9741fd614accc6ac3cec3eb6a2ba316756692dd))
+
+- **deps**: Require pyarrow 14.0.1 or later
+  ([#498](https://github.com/slaclab/sc_linac_physics/pull/498),
+  [`a9741fd`](https://github.com/slaclab/sc_linac_physics/commit/a9741fd614accc6ac3cec3eb6a2ba316756692dd))
+
+- **q0**: Refuse a Q0 measurement with a fit window before any PV write
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+- **q0**: Refuse to save Q0 results while the calibration has a fit window
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+- **q0**: Reject fit windows holding fewer than two samples
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+- **utils**: Add report_status/report_progress that survive task deletion
+  ([#503](https://github.com/slaclab/sc_linac_physics/pull/503),
+  [`9df50fe`](https://github.com/slaclab/sc_linac_physics/commit/9df50feb3a3f5db07671c34b22ca28961ce5a7a6))
+
+### Features
+
+- **archiver**: Add ArchiverStore, a Parquet cache of finished months
+  ([#498](https://github.com/slaclab/sc_linac_physics/pull/498),
+  [`a9741fd`](https://github.com/slaclab/sc_linac_physics/commit/a9741fd614accc6ac3cec3eb6a2ba316756692dd))
+
+- **q0**: Fit dLL/dt to a time window of a run's liquid level data
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+### Refactoring
+
+- **utils**: Add BackgroundTask to run blocking calls off the Qt main thread
+  ([#503](https://github.com/slaclab/sc_linac_physics/pull/503),
+  [`9df50fe`](https://github.com/slaclab/sc_linac_physics/commit/9df50feb3a3f5db07671c34b22ca28961ce5a7a6))
+
+
 ## v9.68.1 (2026-11-25)
 
 ### Bug Fixes
