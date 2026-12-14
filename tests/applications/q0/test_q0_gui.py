@@ -15,7 +15,7 @@
 # unrelated test -- because both were cleaned up by the garbage
 # collector rather than by teardown.
 import gc
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 import pytest
 from PyQt5 import sip
@@ -1293,6 +1293,41 @@ class TestQ0GUIFitRegions:
         gui.q0_fit_plot.setTitle.assert_called_with(
             "Heat On Calibration Curve (with adjustments), Q0 2.50e+10"
         )
+
+    @staticmethod
+    def _make_q0_raise(measurement):
+        # calc_q0 raises this when the RF heat load is not positive
+        type(measurement).q0 = PropertyMock(
+            side_effect=ValueError("RF heat load must be positive")
+        )
+
+    def test_q0_window_opens_when_q0_cannot_be_calculated(self, gui):
+        self._make_q0_raise(gui.selected_cm.q0_measurement)
+        with patch(
+            "sc_linac_physics.applications.q0.q0_gui.showDisplay"
+        ) as mock_show:
+            gui.show_q0_data()
+
+        mock_show.assert_called_once_with(gui.q0_window)
+        gui.q0_fit_plot.setTitle.assert_called_with(
+            "Heat On Calibration Curve (with adjustments),"
+            " Q0 n/a: RF heat load must be positive"
+        )
+        gui.mock_popup.assert_not_called()
+
+    def test_drag_that_breaks_q0_updates_title(self, gui):
+        measurement = gui.selected_cm.q0_measurement
+        self._make_q0_raise(measurement)
+
+        gui._on_q0_fit_window_changed(
+            measurement, measurement.rf_run, (3.0, 3.5)
+        )
+
+        gui.q0_fit_plot.setTitle.assert_called_with(
+            "Heat On Calibration Curve (with adjustments),"
+            " Q0 n/a: RF heat load must be positive"
+        )
+        gui.mock_popup.assert_not_called()
 
     def test_calibration_window_change_refits_both_plots(self, gui):
         cm = gui.selected_cm

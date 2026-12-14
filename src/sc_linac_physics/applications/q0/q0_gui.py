@@ -397,9 +397,15 @@ class Q0GUI(Display):
                 dll_dts,
             )
         )
+        # calc_q0 raises ValueError when the RF heat load or amplitude is
+        # not positive. Show why in the title instead, so the window still
+        # opens and the fit regions can still be dragged.
+        try:
+            q0_text = f"Q0 {measurement.q0:.2e}"
+        except ValueError as e:
+            q0_text = f"Q0 n/a: {e}"
         self.q0_fit_plot.setTitle(
-            "Heat On Calibration Curve (with adjustments),"
-            f" Q0 {measurement.q0:.2e}"
+            f"Heat On Calibration Curve (with adjustments), {q0_text}"
         )
 
     def _draw_calibration_fit(self):
