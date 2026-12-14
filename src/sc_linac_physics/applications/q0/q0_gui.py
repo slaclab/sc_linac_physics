@@ -16,7 +16,10 @@ from sc_linac_physics.applications.q0 import q0_gui_utils
 from sc_linac_physics.applications.q0.q0_cavity import Q0Cavity
 from sc_linac_physics.applications.q0.q0_cryomodule import Q0Cryomodule
 from sc_linac_physics.applications.q0.q0_fit_regions import FitRegions
-from sc_linac_physics.applications.q0.q0_gui_utils import CalibrationWorker
+from sc_linac_physics.applications.q0.q0_gui_utils import (
+    CalibrationWorker,
+    format_q0,
+)
 from sc_linac_physics.applications.q0.q0_measurement_widget import (
     Q0MeasurementWidget,
 )
@@ -397,11 +400,12 @@ class Q0GUI(Display):
                 dll_dts,
             )
         )
-        # calc_q0 raises ValueError when the RF heat load or amplitude is
-        # not positive. Show why in the title instead, so the window still
-        # opens and the fit regions can still be dragged.
+        # format_q0 raises ValueError when the official Q0 can't be
+        # calculated (RF heat load or amplitude not positive). Show why in
+        # the title instead, so the window still opens and the fit regions
+        # can still be dragged.
         try:
-            q0_text = f"Q0 {measurement.q0:.2e}"
+            q0_text = format_q0(measurement)
         except ValueError as e:
             q0_text = f"Q0 n/a: {e}"
         self.q0_fit_plot.setTitle(
