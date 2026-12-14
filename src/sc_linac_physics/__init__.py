@@ -1,3 +1,3 @@
 """SC Linac Physics package."""
 
-__version__ = "9.70.0"
+__version__ = "9.71.0"

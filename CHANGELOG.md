@@ -2,6 +2,35 @@
 
 <!-- version list -->
 
+## v9.71.0 (2026-12-14)
+
+### Bug Fixes
+
+- **archiver**: Treat unreadable cache paths as misses, read naive window times as Pacific
+  ([#499](https://github.com/slaclab/sc_linac_physics/pull/499),
+  [`027a4ef`](https://github.com/slaclab/sc_linac_physics/commit/027a4efda19c81d2c26e2f0d79048ce49554c434))
+
+- **q0**: Show linregress n/a when its heat load is not positive; filter the fit window once
+  ([#487](https://github.com/slaclab/sc_linac_physics/pull/487),
+  [`32ffb2d`](https://github.com/slaclab/sc_linac_physics/commit/32ffb2d1fde96237fde5a9c249e57f26688b36b1))
+
+### Documentation
+
+- **q0**: Explain the linregress Q0 and the sigma beside the official Q0
+  ([#487](https://github.com/slaclab/sc_linac_physics/pull/487),
+  [`32ffb2d`](https://github.com/slaclab/sc_linac_physics/commit/32ffb2d1fde96237fde5a9c249e57f26688b36b1))
+
+### Features
+
+- **archiver**: Cache exact windows in ArchiverStore
+  ([#499](https://github.com/slaclab/sc_linac_physics/pull/499),
+  [`027a4ef`](https://github.com/slaclab/sc_linac_physics/commit/027a4efda19c81d2c26e2f0d79048ce49554c434))
+
+- **q0**: Show the linregress Q0 and a sigma beside the official Q0
+  ([#487](https://github.com/slaclab/sc_linac_physics/pull/487),
+  [`32ffb2d`](https://github.com/slaclab/sc_linac_physics/commit/32ffb2d1fde96237fde5a9c249e57f26688b36b1))
+
+
 ## v9.70.0 (2026-12-14)
 
 ### Bug Fixes
