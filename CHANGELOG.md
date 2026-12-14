@@ -2,6 +2,31 @@
 
 <!-- version list -->
 
+## v9.70.0 (2026-12-14)
+
+### Bug Fixes
+
+- **q0**: Bind fit regions to the plotted calibration or measurement
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+- **q0**: Open the Q0 plot window when Q0 can't be calculated
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+### Features
+
+- **q0**: Draggable fit regions on the Q0 and calibration plots
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+### Testing
+
+- **q0**: Use two-sample fit windows in the region tests
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+
 ## v9.69.0 (2026-12-14)
 
 ### Bug Fixes
