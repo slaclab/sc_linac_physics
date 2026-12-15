@@ -25,6 +25,7 @@ from sc_linac_physics.displays.plot.curve_set import (
 from sc_linac_physics.utils.archiver import ARCHIVER_BASE_URL
 
 DEFAULT_TIME_SPAN_SECONDS = 3600
+TOP_MARGIN_PX = 8
 
 
 class ArchiverPlot(QWidget):
@@ -61,6 +62,10 @@ class ArchiverPlot(QWidget):
         self.plot.setTimeSpan(time_span)
         self.plot.updateMode = updateMode.AtFixedRate
         self.plot.showLegend = True
+        # A tick at the top of a fixed range (80 on Jt Valve's 0-80) had the
+        # top half of its label cut off by the plot's top edge. 8 px is
+        # enough for the label at the default font.
+        self.plot.plotItem.setContentsMargins(0, TOP_MARGIN_PX, 0, 0)
 
         # An empty PyDM plot shows a meaningless time axis, so show the hint
         # until the first curve. The plot page must be current before a curve

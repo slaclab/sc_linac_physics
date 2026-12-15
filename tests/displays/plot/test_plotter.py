@@ -454,6 +454,17 @@ def test_custom_legend_sits_above_the_plot(display):
     assert not display.custom_legend.isVisible()
 
 
+def test_cryo_grid_cells_share_space_equally(cryo_display):
+    """Each row and column used has stretch 1, and ones left over from a
+    bigger grid have 0. With no stretch, switching L0B to L1B left CM 02
+    most of the space on a real window (offscreen does not show it)."""
+    grid = cryo_display.cryo_grid
+    cryo_display.linac_combo.setCurrentIndex(1)  # 2 x 2
+    cryo_display.linac_combo.setCurrentIndex(0)  # 1 x 1
+    assert grid.rowStretch(0) == grid.columnStretch(0) == 1
+    assert grid.rowStretch(1) == grid.columnStretch(1) == 0
+
+
 def test_cryo_plots_have_no_axis_titles(cryo_display):
     (plot,) = cryo_display.cryo_plots
     axis = plot.plot.plotItem.axes["Ds Level"]["item"]
