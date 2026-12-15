@@ -2,6 +2,1619 @@
 
 <!-- version list -->
 
+## v9.73.0 (2026-12-15)
+
+### Bug Fixes
+
+- **microphonics**: Clean up after stop and skip stale delayed parse
+  ([#504](https://github.com/slaclab/sc_linac_physics/pull/504),
+  [`21f6ddb`](https://github.com/slaclab/sc_linac_physics/commit/21f6ddbc2ca96a8b978f9438423c12d991bcc0d5))
+
+### Features
+
+- **field-emission**: Read runs from a run list and a per-run archiver cache
+  ([#513](https://github.com/slaclab/sc_linac_physics/pull/513),
+  [`694de65`](https://github.com/slaclab/sc_linac_physics/commit/694de65fec900dc799faa30988adb36cc3c07295))
+
+### Refactoring
+
+- **microphonics**: Run acquisitions without a QThread
+  ([#504](https://github.com/slaclab/sc_linac_physics/pull/504),
+  [`21f6ddb`](https://github.com/slaclab/sc_linac_physics/commit/21f6ddbc2ca96a8b978f9438423c12d991bcc0d5))
+
+
+## v9.72.0 (2026-12-15)
+
+### Bug Fixes
+
+- **archiver**: Let get_logger reach DEBUG, make it once, and count disk reads truly
+  ([#511](https://github.com/slaclab/sc_linac_physics/pull/511),
+  [`2e8fb0a`](https://github.com/slaclab/sc_linac_physics/commit/2e8fb0a501a5d419866a8e43cd423792b2703a89))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#511](https://github.com/slaclab/sc_linac_physics/pull/511),
+  [`2e8fb0a`](https://github.com/slaclab/sc_linac_physics/commit/2e8fb0a501a5d419866a8e43cd423792b2703a89))
+
+### Features
+
+- **archiver**: Log fetches, retries and cache use
+  ([#511](https://github.com/slaclab/sc_linac_physics/pull/511),
+  [`2e8fb0a`](https://github.com/slaclab/sc_linac_physics/commit/2e8fb0a501a5d419866a8e43cd423792b2703a89))
+
+- **fault-count**: Show which month is loading and from where
+  ([#512](https://github.com/slaclab/sc_linac_physics/pull/512),
+  [`4a727ed`](https://github.com/slaclab/sc_linac_physics/commit/4a727edc321ec320eed8b772c497571df5cec631))
+
+### Performance Improvements
+
+- **cavity-display**: Read fault history through ArchiverStore
+  ([#510](https://github.com/slaclab/sc_linac_physics/pull/510),
+  [`f7a0f75`](https://github.com/slaclab/sc_linac_physics/commit/f7a0f7578b7f989e81faae6a9b5767314608c4fb))
+
+
+## v9.71.0 (2026-12-14)
+
+### Bug Fixes
+
+- **archiver**: Treat unreadable cache paths as misses, read naive window times as Pacific
+  ([#499](https://github.com/slaclab/sc_linac_physics/pull/499),
+  [`027a4ef`](https://github.com/slaclab/sc_linac_physics/commit/027a4efda19c81d2c26e2f0d79048ce49554c434))
+
+- **q0**: Show linregress n/a when its heat load is not positive; filter the fit window once
+  ([#487](https://github.com/slaclab/sc_linac_physics/pull/487),
+  [`32ffb2d`](https://github.com/slaclab/sc_linac_physics/commit/32ffb2d1fde96237fde5a9c249e57f26688b36b1))
+
+### Documentation
+
+- **q0**: Explain the linregress Q0 and the sigma beside the official Q0
+  ([#487](https://github.com/slaclab/sc_linac_physics/pull/487),
+  [`32ffb2d`](https://github.com/slaclab/sc_linac_physics/commit/32ffb2d1fde96237fde5a9c249e57f26688b36b1))
+
+### Features
+
+- **archiver**: Cache exact windows in ArchiverStore
+  ([#499](https://github.com/slaclab/sc_linac_physics/pull/499),
+  [`027a4ef`](https://github.com/slaclab/sc_linac_physics/commit/027a4efda19c81d2c26e2f0d79048ce49554c434))
+
+- **q0**: Show the linregress Q0 and a sigma beside the official Q0
+  ([#487](https://github.com/slaclab/sc_linac_physics/pull/487),
+  [`32ffb2d`](https://github.com/slaclab/sc_linac_physics/commit/32ffb2d1fde96237fde5a9c249e57f26688b36b1))
+
+
+## v9.70.0 (2026-12-14)
+
+### Bug Fixes
+
+- **q0**: Bind fit regions to the plotted calibration or measurement
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+- **q0**: Open the Q0 plot window when Q0 can't be calculated
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+### Features
+
+- **q0**: Draggable fit regions on the Q0 and calibration plots
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+### Testing
+
+- **q0**: Use two-sample fit windows in the region tests
+  ([#486](https://github.com/slaclab/sc_linac_physics/pull/486),
+  [`58a68cb`](https://github.com/slaclab/sc_linac_physics/commit/58a68cb99ac8b5a57325851d9e57de7e4771d53a))
+
+
+## v9.69.0 (2026-12-14)
+
+### Bug Fixes
+
+- **archiver**: Count a cache path that can't be checked as a miss
+  ([#498](https://github.com/slaclab/sc_linac_physics/pull/498),
+  [`a9741fd`](https://github.com/slaclab/sc_linac_physics/commit/a9741fd614accc6ac3cec3eb6a2ba316756692dd))
+
+- **deps**: Require pyarrow 14.0.1 or later
+  ([#498](https://github.com/slaclab/sc_linac_physics/pull/498),
+  [`a9741fd`](https://github.com/slaclab/sc_linac_physics/commit/a9741fd614accc6ac3cec3eb6a2ba316756692dd))
+
+- **q0**: Refuse a Q0 measurement with a fit window before any PV write
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+- **q0**: Refuse to save Q0 results while the calibration has a fit window
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+- **q0**: Reject fit windows holding fewer than two samples
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+- **utils**: Add report_status/report_progress that survive task deletion
+  ([#503](https://github.com/slaclab/sc_linac_physics/pull/503),
+  [`9df50fe`](https://github.com/slaclab/sc_linac_physics/commit/9df50feb3a3f5db07671c34b22ca28961ce5a7a6))
+
+### Features
+
+- **archiver**: Add ArchiverStore, a Parquet cache of finished months
+  ([#498](https://github.com/slaclab/sc_linac_physics/pull/498),
+  [`a9741fd`](https://github.com/slaclab/sc_linac_physics/commit/a9741fd614accc6ac3cec3eb6a2ba316756692dd))
+
+- **q0**: Fit dLL/dt to a time window of a run's liquid level data
+  ([#485](https://github.com/slaclab/sc_linac_physics/pull/485),
+  [`e3bd7f8`](https://github.com/slaclab/sc_linac_physics/commit/e3bd7f869ed38e8bf9e4c0fe5fba5f4a59bdf0ec))
+
+### Refactoring
+
+- **utils**: Add BackgroundTask to run blocking calls off the Qt main thread
+  ([#503](https://github.com/slaclab/sc_linac_physics/pull/503),
+  [`9df50fe`](https://github.com/slaclab/sc_linac_physics/commit/9df50feb3a3f5db07671c34b22ca28961ce5a7a6))
+
+
+## v9.68.1 (2026-11-25)
+
+### Bug Fixes
+
+- **logger**: Old retry arguments still work by position, and warn before the cache check
+  ([#482](https://github.com/slaclab/sc_linac_physics/pull/482),
+  [`e5c00a1`](https://github.com/slaclab/sc_linac_physics/commit/e5c00a1179516e73facbcef734e56f6358b44bb2))
+
+### Refactoring
+
+- **logger**: Drop the file-handler retry and the chmod calls
+  ([#482](https://github.com/slaclab/sc_linac_physics/pull/482),
+  [`e5c00a1`](https://github.com/slaclab/sc_linac_physics/commit/e5c00a1179516e73facbcef734e56f6358b44bb2))
+
+
+## v9.68.0 (2026-11-24)
+
+### Bug Fixes
+
+- **cli**: Correct Passive and Average wording in sc-pv-info
+  ([#536](https://github.com/slaclab/sc_linac_physics/pull/536),
+  [`be6966b`](https://github.com/slaclab/sc_linac_physics/commit/be6966b065b736d46703057b2d4abbe220c6b414))
+
+### Features
+
+- **cli**: Show SCAN, and ALG/N for compress records, in sc-pv-info
+  ([#536](https://github.com/slaclab/sc_linac_physics/pull/536),
+  [`be6966b`](https://github.com/slaclab/sc_linac_physics/commit/be6966b065b736d46703057b2d4abbe220c6b414))
+
+
+## v9.67.4 (2026-11-23)
+
+### Bug Fixes
+
+- **sim**: Restore amplitude on interlock reset after RFSTATE is written
+  ([#535](https://github.com/slaclab/sc_linac_physics/pull/535),
+  [`4da2144`](https://github.com/slaclab/sc_linac_physics/commit/4da21441fbac1335e208b976a8453c4949b13fdd))
+
+
+## v9.67.3 (2026-11-18)
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#507](https://github.com/slaclab/sc_linac_physics/pull/507),
+  [`1796534`](https://github.com/slaclab/sc_linac_physics/commit/17965344eeb7adfc1f3940674bbfb029594d93c4))
+
+### Refactoring
+
+- **sc-linac**: Add LazyPV and use it in piezo, rack, decarad, magnet, cryomodule
+  ([#507](https://github.com/slaclab/sc_linac_physics/pull/507),
+  [`1796534`](https://github.com/slaclab/sc_linac_physics/commit/17965344eeb7adfc1f3940674bbfb029594d93c4))
+
+- **sc-linac**: Use LazyPV for all 47 lazy PVs in cavity.py
+  ([#508](https://github.com/slaclab/sc_linac_physics/pull/508),
+  [`cef5594`](https://github.com/slaclab/sc_linac_physics/commit/cef559432e01842451561a2c1fa089ab8d2009f3))
+
+- **sc-linac**: Use LazyPV for the lazy PVs in ssa.py and stepper.py
+  ([#509](https://github.com/slaclab/sc_linac_physics/pull/509),
+  [`6625622`](https://github.com/slaclab/sc_linac_physics/commit/662562259e476a8d5aa309777f15f4d5207f1ec7))
+
+
+## v9.67.2 (2026-11-18)
+
+### Bug Fixes
+
+- **q0**: Only flag running workers on RF or calibration abort
+  ([#444](https://github.com/slaclab/sc_linac_physics/pull/444),
+  [`8aed815`](https://github.com/slaclab/sc_linac_physics/commit/8aed81599f291eb87c10a522c54781b43b1cd723))
+
+- **q0**: Raise a clear error when valveParams is not set
+  ([#421](https://github.com/slaclab/sc_linac_physics/pull/421),
+  [`ffd01ea`](https://github.com/slaclab/sc_linac_physics/commit/ffd01ea7bb73a757322ebb3ccd72c378252adad9))
+
+### Documentation
+
+- Tell contributors to open PRs from slaclab branches, not forks
+  ([#522](https://github.com/slaclab/sc_linac_physics/pull/522),
+  [`6fe1bf0`](https://github.com/slaclab/sc_linac_physics/commit/6fe1bf0ae6e625fd923e7a1247a4ae742c1ba9cb))
+
+- **q0**: Correct calibration defaults, Q0 formula and file paths
+  ([#420](https://github.com/slaclab/sc_linac_physics/pull/420),
+  [`34b17cc`](https://github.com/slaclab/sc_linac_physics/commit/34b17cc3208626156d02eb2e111668d8370122ab))
+
+- **q0**: Cut q0.md to a short reference that links the explainer
+  ([#420](https://github.com/slaclab/sc_linac_physics/pull/420),
+  [`34b17cc`](https://github.com/slaclab/sc_linac_physics/commit/34b17cc3208626156d02eb2e111668d8370122ab))
+
+- **q0**: Cut q0.md to a short reference; explainer tells the story
+  ([#420](https://github.com/slaclab/sc_linac_physics/pull/420),
+  [`34b17cc`](https://github.com/slaclab/sc_linac_physics/commit/34b17cc3208626156d02eb2e111668d8370122ab))
+
+- **q0**: Name the MANIFEST.in rule that ships the JSON data
+  ([#420](https://github.com/slaclab/sc_linac_physics/pull/420),
+  [`34b17cc`](https://github.com/slaclab/sc_linac_physics/commit/34b17cc3208626156d02eb2e111668d8370122ab))
+
+- **q0**: State the 80 W drift run and wheel contents
+  ([#420](https://github.com/slaclab/sc_linac_physics/pull/420),
+  [`34b17cc`](https://github.com/slaclab/sc_linac_physics/commit/34b17cc3208626156d02eb2e111668d8370122ab))
+
+- **rf-commissioning**: Drop the COMPLETE sign-off CHECK question
+  ([#529](https://github.com/slaclab/sc_linac_physics/pull/529),
+  [`1d6204c`](https://github.com/slaclab/sc_linac_physics/commit/1d6204c2095d8f28608342e08a1938121e625fff))
+
+- **rf-commissioning**: Fold stale package docs into the app page and delete them
+  ([#529](https://github.com/slaclab/sc_linac_physics/pull/529),
+  [`1d6204c`](https://github.com/slaclab/sc_linac_physics/commit/1d6204c2095d8f28608342e08a1938121e625fff))
+
+- **rf-commissioning**: Move stale package docs into the app page
+  ([#529](https://github.com/slaclab/sc_linac_physics/pull/529),
+  [`1d6204c`](https://github.com/slaclab/sc_linac_physics/commit/1d6204c2095d8f28608342e08a1938121e625fff))
+
+- **rf-commissioning**: Scope the ui/ import note and say when COMPLETE is set
+  ([#529](https://github.com/slaclab/sc_linac_physics/pull/529),
+  [`1d6204c`](https://github.com/slaclab/sc_linac_physics/commit/1d6204c2095d8f28608342e08a1938121e625fff))
+
+
+## v9.67.1 (2026-11-12)
+
+### Bug Fixes
+
+- **rf-commissioning**: End Cavity Char at 100% and name the cavity in Re-push Slope
+  ([#461](https://github.com/slaclab/sc_linac_physics/pull/461),
+  [`2a3c51f`](https://github.com/slaclab/sc_linac_physics/commit/2a3c51f103009158c32c7eafbe8d4600ea445968))
+
+- **rf-commissioning**: End Cavity Characterization at 100% after a push
+  ([#461](https://github.com/slaclab/sc_linac_physics/pull/461),
+  [`2a3c51f`](https://github.com/slaclab/sc_linac_physics/commit/2a3c51f103009158c32c7eafbe8d4600ea445968))
+
+- **rf-commissioning**: Show which cavity Re-push Slope will push to
+  ([#461](https://github.com/slaclab/sc_linac_physics/pull/461),
+  [`2a3c51f`](https://github.com/slaclab/sc_linac_physics/commit/2a3c51f103009158c32c7eafbe8d4600ea445968))
+
+### Documentation
+
+- **rf-commissioning**: Fix three claims that don't match the code
+  ([#528](https://github.com/slaclab/sc_linac_physics/pull/528),
+  [`7604e33`](https://github.com/slaclab/sc_linac_physics/commit/7604e334dee0f81cded51e467e15e1dfb418fc5a))
+
+### Refactoring
+
+- **rf-commissioning**: Use one string for the phase-complete status
+  ([#461](https://github.com/slaclab/sc_linac_physics/pull/461),
+  [`2a3c51f`](https://github.com/slaclab/sc_linac_physics/commit/2a3c51f103009158c32c7eafbe8d4600ea445968))
+
+
+## v9.67.0 (2026-11-12)
+
+### Bug Fixes
+
+- **rf_commissioning**: Claim before Stage 1 loads its record; clear stale aborts
+  ([#506](https://github.com/slaclab/sc_linac_physics/pull/506),
+  [`18378af`](https://github.com/slaclab/sc_linac_physics/commit/18378af246bde7e9f8f0e84889ccf1cf2e3aecec))
+
+- **rf_commissioning**: Refusal message no longer points at a disabled Abort
+  ([#506](https://github.com/slaclab/sc_linac_physics/pull/506),
+  [`18378af`](https://github.com/slaclab/sc_linac_physics/commit/18378af246bde7e9f8f0e84889ccf1cf2e3aecec))
+
+### Features
+
+- **rf_commissioning**: Hold the cavity across stages and segments
+  ([#506](https://github.com/slaclab/sc_linac_physics/pull/506),
+  [`18378af`](https://github.com/slaclab/sc_linac_physics/commit/18378af246bde7e9f8f0e84889ccf1cf2e3aecec))
+
+- **rf_commissioning**: One shared Machine, and one tab per cavity at a time
+  ([#506](https://github.com/slaclab/sc_linac_physics/pull/506),
+  [`18378af`](https://github.com/slaclab/sc_linac_physics/commit/18378af246bde7e9f8f0e84889ccf1cf2e3aecec))
+
+
+## v9.66.2 (2026-11-12)
+
+### Refactoring
+
+- **rf_commissioning**: Add CommissioningCavity so phases stop calling _auto_tune
+  ([#505](https://github.com/slaclab/sc_linac_physics/pull/505),
+  [`7d7747e`](https://github.com/slaclab/sc_linac_physics/commit/7d7747e93d5d36ff7d63a464995383c135d06b08))
+
+
+## v9.66.1 (2026-11-09)
+
+### Bug Fixes
+
+- **cavity-display**: Round to start of next second when 10ms rounding carries
+  ([#521](https://github.com/slaclab/sc_linac_physics/pull/521),
+  [`e986a64`](https://github.com/slaclab/sc_linac_physics/commit/e986a64fddb2ff2046f64cc64d7d3f0871b37fdf))
+
+### Continuous Integration
+
+- Run tests on stacked PRs whose stack doesn't start at main
+  ([#523](https://github.com/slaclab/sc_linac_physics/pull/523),
+  [`ae35067`](https://github.com/slaclab/sc_linac_physics/commit/ae3506752fc04359b5156010cd84fb4c9144b466))
+
+- **release**: Push releases with a deploy key, not a personal token
+  ([#524](https://github.com/slaclab/sc_linac_physics/pull/524),
+  [`30b5eb6`](https://github.com/slaclab/sc_linac_physics/commit/30b5eb6cef1ae39c00b53440062add8bc2a47ac6))
+
+### Documentation
+
+- Correct cavity counts and tidy the README
+  ([#527](https://github.com/slaclab/sc_linac_physics/pull/527),
+  [`ca55af7`](https://github.com/slaclab/sc_linac_physics/commit/ca55af7bc3b9b14d830e879325f5e11b5bcc83ce))
+
+- Drop the stale CI badge and correct cavity counts
+  ([#527](https://github.com/slaclab/sc_linac_physics/pull/527),
+  [`ca55af7`](https://github.com/slaclab/sc_linac_physics/commit/ca55af7bc3b9b14d830e879325f5e11b5bcc83ce))
+
+- **readme**: Drop the fork CI-comment claim
+  ([#525](https://github.com/slaclab/sc_linac_physics/pull/525),
+  [`08521f2`](https://github.com/slaclab/sc_linac_physics/commit/08521f2c89faa88d60ea71916197b93460fe3d51))
+
+- **readme**: Drop the stale CI badge ([#527](https://github.com/slaclab/sc_linac_physics/pull/527),
+  [`ca55af7`](https://github.com/slaclab/sc_linac_physics/commit/ca55af7bc3b9b14d830e879325f5e11b5bcc83ce))
+
+- **readme**: Open PRs from branches on slaclab, not forks
+  ([#525](https://github.com/slaclab/sc_linac_physics/pull/525),
+  [`08521f2`](https://github.com/slaclab/sc_linac_physics/commit/08521f2c89faa88d60ea71916197b93460fe3d51))
+
+- **rf-commissioning**: Record why the rack check refuses when auto setup doesn't
+  ([#526](https://github.com/slaclab/sc_linac_physics/pull/526),
+  [`0ab0f17`](https://github.com/slaclab/sc_linac_physics/commit/0ab0f1763e666205a5889c4c4f8a4f2cf067ae79))
+
+
+## v9.66.0 (2026-11-06)
+
+### Bug Fixes
+
+- **sim**: HL stepper moves follow the response curve across bins
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+- **tuning**: Harden sc-hl-tuner-curves fit against resets and bad samples
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+### Documentation
+
+- **tuning**: Drop the refit command from TunerResponse's docstring
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+### Features
+
+- **sim**: Serve rack FREQ_OFFSET and mark CHIRP:DF invalid outside the chirp window
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+- **tuning**: Package HL tuner response curves and add sc-hl-tuner-curves
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+- **tuning**: Refuse move_to_resonance on a nonzero rack FREQ_OFFSET; add curve-based tuning guard
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+### Refactoring
+
+- **tuning**: Drop sc-hl-tuner-curves, keep only the packaged curves
+  ([#480](https://github.com/slaclab/sc_linac_physics/pull/480),
+  [`12ef955`](https://github.com/slaclab/sc_linac_physics/commit/12ef955d62ce2b3e59e0cda80b5ba34e415fb342))
+
+
+## v9.65.1 (2026-11-06)
+
+### Bug Fixes
+
+- **rf-commissioning**: Drop a stale cavity on a failed selection; fix the magnet conflict message
+  ([#422](https://github.com/slaclab/sc_linac_physics/pull/422),
+  [`9e4a9f7`](https://github.com/slaclab/sc_linac_physics/commit/9e4a9f76fa9697db667448e18f76c618d7c26eff))
+
+- **rf-commissioning**: Refuse a header cavity change while a tuning stage runs
+  ([#422](https://github.com/slaclab/sc_linac_physics/pull/422),
+  [`9e4a9f7`](https://github.com/slaclab/sc_linac_physics/commit/9e4a9f76fa9697db667448e18f76c618d7c26eff))
+
+
+## v9.65.0 (2026-11-06)
+
+### Bug Fixes
+
+- **rf-commissioning**: Resume during SSA pause resumes the paused run
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+- **rf-commissioning**: Runner fails the phase on any step fault; bridge always finishes
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+### Features
+
+- **rf-commissioning**: Add PhaseRun, one step loop for every phase
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+- **rf-commissioning**: Add RunnerBridge, PhaseRun on a daemon thread
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+### Refactoring
+
+- **rf-commissioning**: PhaseBase.run() runs through PhaseRun
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+- **rf-commissioning**: Run SSA calibration through PhaseRun and RunnerBridge
+  ([#419](https://github.com/slaclab/sc_linac_physics/pull/419),
+  [`2b676c0`](https://github.com/slaclab/sc_linac_physics/commit/2b676c0b0c4da81912affc1d857c3272278630e6))
+
+
+## v9.64.0 (2026-11-06)
+
+### Bug Fixes
+
+- **quench-processing**: Keep the radiation check inside reset_interlocks
+  ([#469](https://github.com/slaclab/sc_linac_physics/pull/469),
+  [`e03a183`](https://github.com/slaclab/sc_linac_physics/commit/e03a183f235572ff6cd7cf5334cb0706b81c5063))
+
+- **rf-commissioning**: Blank the review on cavity change; let Push retry a failed save
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Clearer rack-check refusal, and failure popups that say why
+  ([#464](https://github.com/slaclab/sc_linac_physics/pull/464),
+  [`e742509`](https://github.com/slaclab/sc_linac_physics/commit/e742509b5f45fbf215e1d934afa66e46dd93e4ea))
+
+- **rf-commissioning**: Confirm the detune gain push before recording it
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Drop the review when the record is reloaded; toolbar status follows the run
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Failure popups show why the step failed
+  ([#464](https://github.com/slaclab/sc_linac_physics/pull/464),
+  [`e742509`](https://github.com/slaclab/sc_linac_physics/commit/e742509b5f45fbf215e1d934afa66e46dd93e4ea))
+
+- **rf-commissioning**: Keep a live detune gain on record when SAVE fails
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Push the detune gain without waiting on the put; keep the record's wording
+  exact ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Read RFTESTSTAT, the with-RF result PV the IOC serves
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Refuse a running with-RF test before setup; time the wait by the clock
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Reserve a PhaseRun before starting it; keep failed attempts in results
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Resume the with-RF wait after a read error; flag IOC assumptions
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Runner fails the phase on any step fault; bridge always finishes
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Say setup_rf raises on out-of-tolerance results
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Say which cavities block the rack DAC zeroing, and what to do
+  ([#464](https://github.com/slaclab/sc_linac_physics/pull/464),
+  [`e742509`](https://github.com/slaclab/sc_linac_physics/commit/e742509b5f45fbf215e1d934afa66e46dd93e4ea))
+
+- **rf-commissioning**: Start the with-RF test without waiting on the put; note what a failed
+  setup_rf left ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf_commissioning**: HL tolerance and probe floor in frequency tuning
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+- **rf_commissioning**: Let frequency tuning run on H1/H2, flag its limits
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+- **rf_commissioning**: Let the SSA tab resolve H1 and H2 cryomodules
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+- **rf_commissioning**: Offer Re-push Slope only after a passing SSA calibration
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+- **rf_commissioning**: Resolve H1/H2 in every controller, refuse them in frequency tuning
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+- **rf_commissioning**: Tie Re-push Slope to the cavity the calibration ran on
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+- **sc_linac**: Check only the operator abort inside reset_interlocks
+  ([#469](https://github.com/slaclab/sc_linac_physics/pull/469),
+  [`e03a183`](https://github.com/slaclab/sc_linac_physics/commit/e03a183f235572ff6cd7cf5334cb0706b81c5063))
+
+- **sc_linac**: Let an abort stop Cavity.reset_interlocks
+  ([#469](https://github.com/slaclab/sc_linac_physics/pull/469),
+  [`e03a183`](https://github.com/slaclab/sc_linac_physics/commit/e03a183f235572ff6cd7cf5334cb0706b81c5063))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Cite PUSH_DFGAIN's links; DFGAIN_NEW is copied, not computed
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Cite SAVE_DFGAIN's links; narrow its CHECK to who reads DFGAIN_SAVE
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Drop the old-records note on PiezoWithRFTest
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Explain PUSH_DFGAIN and SAVE_DFGAIN links in plain words
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Point the SAVE_DFGAIN CHECK at CavityCharPhase._push_results, not closed
+  #285 ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+### Features
+
+- **rf-commissioning**: Add PhaseRun, one step loop for every phase
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Add RunnerBridge, PhaseRun on a daemon thread
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Piezo with RF asks before re-running a stale setup
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Piezo with RF controller on the shared step runner
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Piezo with RF phase, detune check, start and wait for the test
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Piezo with RF phase, read results and push the reviewed detune gain
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Piezo with RF phase, RF and piezo setup
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Real Piezo with RF tab replaces the placeholder
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Record the with-RF test status; Warning is not passed
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Show setup_rf's cavity status lines in Phase History
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+### Refactoring
+
+- **rf-commissioning**: PhaseBase.run() runs through PhaseRun
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+### Testing
+
+- **rf-commissioning**: Drop the old-record PiezoWithRFTest tests
+  ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf-commissioning**: Feed the full-run tests the extra RFTESTSTS read; check the run reached the
+  test ([#452](https://github.com/slaclab/sc_linac_physics/pull/452),
+  [`c0ac4d0`](https://github.com/slaclab/sc_linac_physics/commit/c0ac4d0f34b4c426c8caf5392d29547a94d2a90e))
+
+- **rf_commissioning**: Pass cryomodule keys, not ints, in controller mocks
+  ([#463](https://github.com/slaclab/sc_linac_physics/pull/463),
+  [`6102a70`](https://github.com/slaclab/sc_linac_physics/commit/6102a70cfec363111e78cfc374ed56422b6622bf))
+
+
+## v9.63.0 (2026-11-05)
+
+### Bug Fixes
+
+- **rf-commissioning**: Reserve a PhaseRun before starting it; keep failed attempts in results
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+- **rf-commissioning**: Resume during piezo pre-RF pause resumes the paused run
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+- **rf-commissioning**: Runner fails the phase on any step fault; bridge always finishes
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+### Continuous Integration
+
+- Run the size check and explainer preview on stacked PRs too
+  ([#501](https://github.com/slaclab/sc_linac_physics/pull/501),
+  [`a4b10e1`](https://github.com/slaclab/sc_linac_physics/commit/a4b10e1ed31d58d59f6ec67c20fbbb87805538ad))
+
+### Documentation
+
+- **claude**: Push branches to slaclab and stack PRs with gh stack
+  ([#489](https://github.com/slaclab/sc_linac_physics/pull/489),
+  [`0bf5e97`](https://github.com/slaclab/sc_linac_physics/commit/0bf5e979e8e2a4f19a147cd658c1fd58df79bd02))
+
+- **claude**: Stacked PRs no longer need to be drafts
+  ([#502](https://github.com/slaclab/sc_linac_physics/pull/502),
+  [`30a642c`](https://github.com/slaclab/sc_linac_physics/commit/30a642c941e3f512d1be1b45db229cc35df24de2))
+
+- **rf-commissioning**: Say what the bridge signals comment means in plain words
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+### Features
+
+- **rf-commissioning**: Add PhaseRun, one step loop for every phase
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+- **rf-commissioning**: Add RunnerBridge, PhaseRun on a daemon thread
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+### Refactoring
+
+- **rf-commissioning**: PhaseBase.run() runs through PhaseRun
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+- **rf-commissioning**: Run piezo pre-RF through PhaseRun and RunnerBridge
+  ([#426](https://github.com/slaclab/sc_linac_physics/pull/426),
+  [`5de5e1d`](https://github.com/slaclab/sc_linac_physics/commit/5de5e1db01b9dddc36e354026cb43cb8bb59a274))
+
+
+## v9.62.0 (2026-11-03)
+
+### Bug Fixes
+
+- **tuning**: Harden sc-hl-tuner-curves fit against resets and bad samples
+  ([#478](https://github.com/slaclab/sc_linac_physics/pull/478),
+  [`4fe822a`](https://github.com/slaclab/sc_linac_physics/commit/4fe822a7f098a708615609d6f97d6641a58b6588))
+
+### Features
+
+- **tuning**: Package HL tuner response curves
+  ([#478](https://github.com/slaclab/sc_linac_physics/pull/478),
+  [`4fe822a`](https://github.com/slaclab/sc_linac_physics/commit/4fe822a7f098a708615609d6f97d6641a58b6588))
+
+- **tuning**: Package HL tuner response curves and add sc-hl-tuner-curves
+  ([#478](https://github.com/slaclab/sc_linac_physics/pull/478),
+  [`4fe822a`](https://github.com/slaclab/sc_linac_physics/commit/4fe822a7f098a708615609d6f97d6641a58b6588))
+
+### Refactoring
+
+- **tuning**: Drop sc-hl-tuner-curves, keep only the packaged curves
+  ([#478](https://github.com/slaclab/sc_linac_physics/pull/478),
+  [`4fe822a`](https://github.com/slaclab/sc_linac_physics/commit/4fe822a7f098a708615609d6f97d6641a58b6588))
+
+
+## v9.61.0 (2026-11-03)
+
+### Chores
+
+- **ci**: Bump actions/setup-python ([#475](https://github.com/slaclab/sc_linac_physics/pull/475),
+  [`fcf7490`](https://github.com/slaclab/sc_linac_physics/commit/fcf74902ecb22d1ca042820be49fb3fba8196cc8))
+
+### Features
+
+- **sim**: Serve rack FREQ_OFFSET and mark CHIRP:DF invalid outside the chirp window
+  ([#476](https://github.com/slaclab/sc_linac_physics/pull/476),
+  [`6ff7825`](https://github.com/slaclab/sc_linac_physics/commit/6ff7825eef361e49cb22a5eec0e8911372669f24))
+
+
+## v9.60.0 (2026-10-29)
+
+### Bug Fixes
+
+- **sim**: Give a completed characterization an in-limit measurement
+  ([#471](https://github.com/slaclab/sc_linac_physics/pull/471),
+  [`ae56ded`](https://github.com/slaclab/sc_linac_physics/commit/ae56ded42f4e1508cf108816194347dff0c1617b))
+
+### Features
+
+- **sim**: Start each cavity at its production values
+  ([#471](https://github.com/slaclab/sc_linac_physics/pull/471),
+  [`ae56ded`](https://github.com/slaclab/sc_linac_physics/commit/ae56ded42f4e1508cf108816194347dff0c1617b))
+
+
+## v9.59.3 (2026-10-29)
+
+### Bug Fixes
+
+- **quench**: Don't crash validate_quench on a fault buffer with no decay
+  ([#473](https://github.com/slaclab/sc_linac_physics/pull/473),
+  [`61784d6`](https://github.com/slaclab/sc_linac_physics/commit/61784d6f410bb8532630044bf65253a511ddcffa))
+
+### Build System
+
+- Drop MANIFEST.in excludes that never match
+  ([#470](https://github.com/slaclab/sc_linac_physics/pull/470),
+  [`746086d`](https://github.com/slaclab/sc_linac_physics/commit/746086d86c2e5957bcadd4bf1d17e3034610eea4))
+
+### Continuous Integration
+
+- Skip data-folder CSVs in the PR size count
+  ([#472](https://github.com/slaclab/sc_linac_physics/pull/472),
+  [`487e65c`](https://github.com/slaclab/sc_linac_physics/commit/487e65c0afad6b4c8a6a0f1ef153d89a2c2b41d8))
+
+
+## v9.59.2 (2026-10-28)
+
+### Refactoring
+
+- **rf-commissioning**: Drop the retired-phase mapping
+  ([#467](https://github.com/slaclab/sc_linac_physics/pull/467),
+  [`ee31460`](https://github.com/slaclab/sc_linac_physics/commit/ee314602704ae33d9292e839edf082415c489bb9))
+
+- **rf-commissioning**: Fold HIGH_POWER_RAMP into MP_PROCESSING
+  ([#467](https://github.com/slaclab/sc_linac_physics/pull/467),
+  [`ee31460`](https://github.com/slaclab/sc_linac_physics/commit/ee314602704ae33d9292e839edf082415c489bb9))
+
+
+## v9.59.1 (2026-10-28)
+
+### Bug Fixes
+
+- **rf-commissioning**: Give dark phase readouts their own text colour
+  ([#466](https://github.com/slaclab/sc_linac_physics/pull/466),
+  [`00da465`](https://github.com/slaclab/sc_linac_physics/commit/00da465c59440a1e6c572fb9032b21058e99899a))
+
+- **rf-commissioning**: Keep running stage cards and dialogs readable
+  ([#466](https://github.com/slaclab/sc_linac_physics/pull/466),
+  [`00da465`](https://github.com/slaclab/sc_linac_physics/commit/00da465c59440a1e6c572fb9032b21058e99899a))
+
+- **rf-commissioning**: Paint phase displays dark when shown on their own
+  ([#466](https://github.com/slaclab/sc_linac_physics/pull/466),
+  [`00da465`](https://github.com/slaclab/sc_linac_physics/commit/00da465c59440a1e6c572fb9032b21058e99899a))
+
+- **rf-commissioning**: Paint the empty tab strip BG_DEEP
+  ([#466](https://github.com/slaclab/sc_linac_physics/pull/466),
+  [`00da465`](https://github.com/slaclab/sc_linac_physics/commit/00da465c59440a1e6c572fb9032b21058e99899a))
+
+### Testing
+
+- **microphonics**: Freeze the clock in the progress-estimate test
+  ([#465](https://github.com/slaclab/sc_linac_physics/pull/465),
+  [`d526aa9`](https://github.com/slaclab/sc_linac_physics/commit/d526aa9d385fad1a65c2451ad0313dd64a725399))
+
+
+## v9.59.0 (2026-10-28)
+
+### Bug Fixes
+
+- **rf-commissioning**: Confirm the detune gain push before recording it
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Keep a live detune gain on record when SAVE fails
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Piezo with RF controller handles DB failures, step mode and Abort
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Push the detune gain without waiting on the put; keep the record's wording
+  exact ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Read RFTESTSTAT, the with-RF result PV the IOC serves
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Refuse a running with-RF test before setup; time the wait by the clock
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Reserve a PhaseRun before starting it; keep failed attempts in results
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Resume the with-RF wait after a read error; flag IOC assumptions
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Runner fails the phase on any step fault; bridge always finishes
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Say setup_rf raises on out-of-tolerance results
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Start the with-RF test without waiting on the put; note what a failed
+  setup_rf left ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Cite PUSH_DFGAIN's links; DFGAIN_NEW is copied, not computed
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Cite SAVE_DFGAIN's links; narrow its CHECK to who reads DFGAIN_SAVE
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Drop the old-records note on PiezoWithRFTest
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Explain PUSH_DFGAIN and SAVE_DFGAIN links in plain words
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Point the SAVE_DFGAIN CHECK at CavityCharPhase._push_results, not closed
+  #285 ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+### Features
+
+- **rf-commissioning**: Add PhaseRun, one step loop for every phase
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Add RunnerBridge, PhaseRun on a daemon thread
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Piezo with RF asks before re-running a stale setup
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Piezo with RF controller on the shared step runner
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Piezo with RF phase, detune check, start and wait for the test
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Piezo with RF phase, read results and push the reviewed detune gain
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Piezo with RF phase, RF and piezo setup
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Record the with-RF test status; Warning is not passed
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+### Refactoring
+
+- **rf-commissioning**: PhaseBase.run() runs through PhaseRun
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+### Testing
+
+- **rf-commissioning**: Drop the old-record PiezoWithRFTest tests
+  ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+- **rf-commissioning**: Feed the full-run tests the extra RFTESTSTS read; check the run reached the
+  test ([#451](https://github.com/slaclab/sc_linac_physics/pull/451),
+  [`fd611f0`](https://github.com/slaclab/sc_linac_physics/commit/fd611f0068787e433778002455b7e886e167c605))
+
+
+## v9.58.0 (2026-10-28)
+
+### Bug Fixes
+
+- **rf-commissioning**: Reserve a PhaseRun before starting it; keep failed attempts in results
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+- **rf-commissioning**: Runner fails the phase on any step fault; bridge always finishes
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+- **rf_commissioning**: Let frequency tuning run on H1/H2, flag its limits
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+- **rf_commissioning**: Let the SSA tab resolve H1 and H2 cryomodules
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+- **rf_commissioning**: Offer Re-push Slope only after a passing SSA calibration
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+- **rf_commissioning**: Resolve H1/H2 in every controller, refuse them in frequency tuning
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+- **rf_commissioning**: Run SSA and piezo tests on the record's cavity
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+- **rf_commissioning**: Run SSA and piezo tests on the record's cavity; support H1/H2
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+- **rf_commissioning**: Tie Re-push Slope to the cavity the calibration ran on
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+### Features
+
+- **rf-commissioning**: Add PhaseRun, one step loop for every phase
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+- **rf-commissioning**: Add RunnerBridge, PhaseRun on a daemon thread
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+- **rf-commissioning**: Shared step runner (PhaseRun + RunnerBridge)
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+### Refactoring
+
+- **rf-commissioning**: Drop unused PhaseBase._handle_abort
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+- **rf-commissioning**: PhaseBase.run() runs through PhaseRun
+  ([#417](https://github.com/slaclab/sc_linac_physics/pull/417),
+  [`53de7b5`](https://github.com/slaclab/sc_linac_physics/commit/53de7b5d034008243aa01e8076feaecf56a7666c))
+
+### Testing
+
+- **rf_commissioning**: Pass cryomodule keys, not ints, in controller mocks
+  ([#460](https://github.com/slaclab/sc_linac_physics/pull/460),
+  [`835bd8a`](https://github.com/slaclab/sc_linac_physics/commit/835bd8a7da52f4d3cceedffc88ad507b7da5b1c7))
+
+
+## v9.57.1 (2026-10-28)
+
+### Bug Fixes
+
+- **rf-commissioning**: Share one trigger pool so batch controllers can be freed
+  ([#437](https://github.com/slaclab/sc_linac_physics/pull/437),
+  [`7f5bc48`](https://github.com/slaclab/sc_linac_physics/commit/7f5bc48e3142073920e47e68c63fcbc133882612))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#424](https://github.com/slaclab/sc_linac_physics/pull/424),
+  [`b3e5c98`](https://github.com/slaclab/sc_linac_physics/commit/b3e5c981cce07f93bac6d346174472d71d47a0b4))
+
+- Say what these comments mean in plain words
+  ([#437](https://github.com/slaclab/sc_linac_physics/pull/437),
+  [`7f5bc48`](https://github.com/slaclab/sc_linac_physics/commit/7f5bc48e3142073920e47e68c63fcbc133882612))
+
+- **q0**: Cite MOPMB090 for the Q0 method in the explainer
+  ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+- **q0**: Explain the fits and comparison statistics in plain words
+  ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+- **q0**: Explainer for how the Q0 app works
+  ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+- **q0**: Fix the explainer where Copilot's #418 review found it wrong
+  ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+- **q0**: Keep the fit verdict before the paper's error estimate
+  ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+- **q0**: Update explainer for #406, #443 and #415
+  ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+- **q0**: Wording fixes from review ([#418](https://github.com/slaclab/sc_linac_physics/pull/418),
+  [`820c0fd`](https://github.com/slaclab/sc_linac_physics/commit/820c0fd3abcffb78f1c543847b34b2c6111cf277))
+
+### Refactoring
+
+- **rf-commissioning**: One versioned UPDATE helper; drop dead DB forwarders
+  ([#424](https://github.com/slaclab/sc_linac_physics/pull/424),
+  [`b3e5c98`](https://github.com/slaclab/sc_linac_physics/commit/b3e5c981cce07f93bac6d346174472d71d47a0b4))
+
+- **rf-commissioning**: Remove UI code nothing calls
+  ([#423](https://github.com/slaclab/sc_linac_physics/pull/423),
+  [`e9fbc96`](https://github.com/slaclab/sc_linac_physics/commit/e9fbc96694b995441281bee1be9bcbf5fd32dcf0))
+
+
+## v9.57.0 (2026-10-27)
+
+### Bug Fixes
+
+- **rf-commissioning**: Add new phase columns to existing database files
+  ([#425](https://github.com/slaclab/sc_linac_physics/pull/425),
+  [`d9a612b`](https://github.com/slaclab/sc_linac_physics/commit/d9a612be9b459f0652f0f4245a20697e48357ae1))
+
+- **rf-commissioning**: Frequency tuning keeps a recent SSA cal, refuses while one runs
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- Say what these comments mean in plain words
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+- **rf-commissioning**: Say cavity char keeps a recent SSA calibration
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- **rf-commissioning**: Say cavity char keeps a recent SSA calibration
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+### Features
+
+- **rf-commissioning**: Ask before recalibrating an old SSA in cavity char
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- **rf-commissioning**: Ask before recalibrating an old SSA in cavity char
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+- **rf-commissioning**: Cavity char calibrates the SSA and tunes before measuring
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- **rf-commissioning**: Cavity char calibrates the SSA and tunes before measuring
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+- **rf-commissioning**: Cavity char panel runs the new setup steps
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- **rf-commissioning**: Cavity char panel runs the new setup steps
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+- **rf-commissioning**: Frequency tuning calibrates the SSA before tuning
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- **rf-commissioning**: SSA char turns RF off and zeroes rack DACs before calibrating
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+- **sc-linac**: Read the SSA calibration time from SSA:CALTS
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+- **sc-linac**: Read the SSA calibration time from SSA:CALTS
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+### Refactoring
+
+- **rf-commissioning**: Share the keep-or-rerun SSA cal decision
+  ([#401](https://github.com/slaclab/sc_linac_physics/pull/401),
+  [`e18a027`](https://github.com/slaclab/sc_linac_physics/commit/e18a0278dda19c61f44ab3b12202b0731465bf29))
+
+### Testing
+
+- **rf-commissioning**: Check DACs are zero when the SSA resets
+  ([#402](https://github.com/slaclab/sc_linac_physics/pull/402),
+  [`0ab18fe`](https://github.com/slaclab/sc_linac_physics/commit/0ab18feec4ebfab921981c80955774dd6fa9de8f))
+
+
+## v9.56.3 (2026-10-23)
+
+### Bug Fixes
+
+- **rf_commissioning**: Offer Re-push Slope only after a passing SSA calibration
+  ([#458](https://github.com/slaclab/sc_linac_physics/pull/458),
+  [`93a2e15`](https://github.com/slaclab/sc_linac_physics/commit/93a2e15b6f4f1016992c1e00bd197a6b3898c8e7))
+
+- **rf_commissioning**: Tie Re-push Slope to the cavity the calibration ran on
+  ([#458](https://github.com/slaclab/sc_linac_physics/pull/458),
+  [`93a2e15`](https://github.com/slaclab/sc_linac_physics/commit/93a2e15b6f4f1016992c1e00bd197a6b3898c8e7))
+
+
+## v9.56.2 (2026-10-23)
+
+### Bug Fixes
+
+- **rf_commissioning**: Open the next phase's tab, label it "Up next", and highlight dropdown items
+  ([#459](https://github.com/slaclab/sc_linac_physics/pull/459),
+  [`c5f6382`](https://github.com/slaclab/sc_linac_physics/commit/c5f6382eac1eb139c1988c9cb27038a334b528df))
+
+- **rf_commissioning**: Paint the header dropdown hover highlight
+  ([#459](https://github.com/slaclab/sc_linac_physics/pull/459),
+  [`c5f6382`](https://github.com/slaclab/sc_linac_physics/commit/c5f6382eac1eb139c1988c9cb27038a334b528df))
+
+
+## v9.56.1 (2026-10-23)
+
+### Bug Fixes
+
+- **rf_commissioning**: A refused stage check leaves the tuning attempt open
+  ([#456](https://github.com/slaclab/sc_linac_physics/pull/456),
+  [`148f283`](https://github.com/slaclab/sc_linac_physics/commit/148f2835fa911551ccf30db86bc3adca91331036))
+
+- **rf_commissioning**: Look up the frequency tuning attempt for the active record each stage
+  ([#456](https://github.com/slaclab/sc_linac_physics/pull/456),
+  [`148f283`](https://github.com/slaclab/sc_linac_physics/commit/148f2835fa911551ccf30db86bc3adca91331036))
+
+- **rf_commissioning**: Mark Push to Cavity as required and a finished Stage 4 as re-run
+  ([#457](https://github.com/slaclab/sc_linac_physics/pull/457),
+  [`a469411`](https://github.com/slaclab/sc_linac_physics/commit/a469411d951731586a08574c6281e42dce9aad44))
+
+- **rf_commissioning**: Retrying a failed frequency tuning stage can complete the phase
+  ([#456](https://github.com/slaclab/sc_linac_physics/pull/456),
+  [`148f283`](https://github.com/slaclab/sc_linac_physics/commit/148f2835fa911551ccf30db86bc3adca91331036))
+
+### Documentation
+
+- **tuning**: Added inline pointer to reference usage of 0.75
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Added steps_moved line to auto_tune block of code
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Added verb so that the sentence in Tolerances section can be read as a standalone
+  sentence
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Addressing a few PR comments at a time and implementing suggestions
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Addressing comments from Lisa and implementing suggested fixes
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Addressing CoPilot comment to clarify detune units versus calculated microstep count
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Addressing CoPilot comment to clarify SELA tuning applies beyond the GUI
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Addressing CoPilot comment to distinguish runaway step-budget guard from DetuneError
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Adjusted Piezo tuner role description as a result of integrator question
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Capitalized Drive It header and clarified reference to fault column in section 6
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Changed variable to expeted_steps and spelled out 1.94 and 1.27 times reference to
+  believed scale
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Changed wording regarding actuators splitting the work
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Claried language around commissioning stage refuses to tune until DF_COLD is pushed
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Fixed typo in Section 5
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Oops, noticed a typo
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Put parastic modes back in and flag CHECK for integral controller
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Specified name of table column reference in section 6
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+- **tuning**: Updated tuner table with SELA settling to reflect no wait after RF on
+  ([`e9726fd`](https://github.com/slaclab/sc_linac_physics/commit/e9726fd477c68224e25b9292c2837c519ba0c102))
+
+
+## v9.56.0 (2026-10-22)
+
+### Bug Fixes
+
+- **watcher**: Only signal a pid file's process if it is the watcher
+  ([#455](https://github.com/slaclab/sc_linac_physics/pull/455),
+  [`6774cfa`](https://github.com/slaclab/sc_linac_physics/commit/6774cfa4342252751e22a029ea5bb3ce70803b3e))
+
+- **watcher**: Wait for local watchers to stop, per-user state dir
+  ([#455](https://github.com/slaclab/sc_linac_physics/pull/455),
+  [`6774cfa`](https://github.com/slaclab/sc_linac_physics/commit/6774cfa4342252751e22a029ea5bb3ce70803b3e))
+
+### Features
+
+- **watcher**: Run watchers as local processes when tmux_launcher is missing
+  ([#455](https://github.com/slaclab/sc_linac_physics/pull/455),
+  [`6774cfa`](https://github.com/slaclab/sc_linac_physics/commit/6774cfa4342252751e22a029ea5bb3ce70803b3e))
+
+
+## v9.55.1 (2026-10-22)
+
+### Bug Fixes
+
+- **rf_commissioning**: Piezo with RF re-reads RFTESTSTAT before push, clears old results at run
+  start ([#453](https://github.com/slaclab/sc_linac_physics/pull/453),
+  [`4f94c46`](https://github.com/slaclab/sc_linac_physics/commit/4f94c460f9cdaeb0f2081e42e5ce72b23f6f1955))
+
+
+## v9.55.0 (2026-10-22)
+
+### Bug Fixes
+
+- **rf-commissioning**: Confirm the detune gain push before recording it
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Keep a live detune gain on record when SAVE fails
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Push the detune gain without waiting on the put; keep the record's wording
+  exact ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Read RFTESTSTAT, the with-RF result PV the IOC serves
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Refuse a running with-RF test before setup; time the wait by the clock
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Resume the with-RF wait after a read error; flag IOC assumptions
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Say setup_rf raises on out-of-tolerance results
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Start the with-RF test without waiting on the put; note what a failed
+  setup_rf left ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **auto-setup**: Explain why the setup reads the checkboxes first
+  ([#434](https://github.com/slaclab/sc_linac_physics/pull/434),
+  [`388373d`](https://github.com/slaclab/sc_linac_physics/commit/388373de0c7780a3e328ad5614a21082b5830299))
+
+- **auto-setup**: Name the variables _run uses instead of the checkboxes
+  ([#434](https://github.com/slaclab/sc_linac_physics/pull/434),
+  [`388373d`](https://github.com/slaclab/sc_linac_physics/commit/388373de0c7780a3e328ad5614a21082b5830299))
+
+- **auto-setup**: Reword the channel watcher docstring per review
+  ([#434](https://github.com/slaclab/sc_linac_physics/pull/434),
+  [`388373d`](https://github.com/slaclab/sc_linac_physics/commit/388373de0c7780a3e328ad5614a21082b5830299))
+
+- **displays**: Plain-words fetch, threading and q0 comments
+  ([#434](https://github.com/slaclab/sc_linac_physics/pull/434),
+  [`388373d`](https://github.com/slaclab/sc_linac_physics/commit/388373de0c7780a3e328ad5614a21082b5830299))
+
+- **displays**: Say what the fetch, threading and q0 comments mean in plain words
+  ([#434](https://github.com/slaclab/sc_linac_physics/pull/434),
+  [`388373d`](https://github.com/slaclab/sc_linac_physics/commit/388373de0c7780a3e328ad5614a21082b5830299))
+
+- **epics**: Add a page on reading an IOC record's fields and links
+  ([#448](https://github.com/slaclab/sc_linac_physics/pull/448),
+  [`fc14c8a`](https://github.com/slaclab/sc_linac_physics/commit/fc14c8a4103d7e8ce7505cd08a4206d3847ba100))
+
+- **epics**: PP only processes Passive records; the push copies the current value; the put wait is
+  bounded ([#448](https://github.com/slaclab/sc_linac_physics/pull/448),
+  [`fc14c8a`](https://github.com/slaclab/sc_linac_physics/commit/fc14c8a4103d7e8ce7505cd08a4206d3847ba100))
+
+- **field-emission**: Say why the timestamps column name matters
+  ([#434](https://github.com/slaclab/sc_linac_physics/pull/434),
+  [`388373d`](https://github.com/slaclab/sc_linac_physics/commit/388373de0c7780a3e328ad5614a21082b5830299))
+
+- **rf-commissioning**: Cite PUSH_DFGAIN's links; DFGAIN_NEW is copied, not computed
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Cite SAVE_DFGAIN's links; narrow its CHECK to who reads DFGAIN_SAVE
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Drop the old-records note on PiezoWithRFTest
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Every stepper runs 256 microsteps per step
+  ([#433](https://github.com/slaclab/sc_linac_physics/pull/433),
+  [`00833a2`](https://github.com/slaclab/sc_linac_physics/commit/00833a2b3b7c908434b1aef5cca0370028b183b4))
+
+- **rf-commissioning**: Explain PUSH_DFGAIN and SAVE_DFGAIN links in plain words
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Leave the trigger-pool comment to #437, which replaces it
+  ([#433](https://github.com/slaclab/sc_linac_physics/pull/433),
+  [`00833a2`](https://github.com/slaclab/sc_linac_physics/commit/00833a2b3b7c908434b1aef5cca0370028b183b4))
+
+- **rf-commissioning**: Plain-words threading, push and conflict comments
+  ([#433](https://github.com/slaclab/sc_linac_physics/pull/433),
+  [`00833a2`](https://github.com/slaclab/sc_linac_physics/commit/00833a2b3b7c908434b1aef5cca0370028b183b4))
+
+- **rf-commissioning**: Point the SAVE_DFGAIN CHECK at CavityCharPhase._push_results, not closed
+  #285 ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Say MICROSTEPS_PER_STEP is a set count, not gearing
+  ([#433](https://github.com/slaclab/sc_linac_physics/pull/433),
+  [`00833a2`](https://github.com/slaclab/sc_linac_physics/commit/00833a2b3b7c908434b1aef5cca0370028b183b4))
+
+- **rf-commissioning**: Say what the threading, push and conflict comments mean in plain words
+  ([#433](https://github.com/slaclab/sc_linac_physics/pull/433),
+  [`00833a2`](https://github.com/slaclab/sc_linac_physics/commit/00833a2b3b7c908434b1aef5cca0370028b183b4))
+
+### Features
+
+- **rf-commissioning**: Piezo with RF asks before re-running a stale setup
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Piezo with RF phase, detune check, start and wait for the test
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Piezo with RF phase, read results and push the reviewed detune gain
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Piezo with RF phase, RF and piezo setup
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Record the with-RF test status; Warning is not passed
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+### Refactoring
+
+- **rf-commissioning**: Piezo with RF reads recency through LastSetupResult
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+### Testing
+
+- **rf-commissioning**: Drop the old-record PiezoWithRFTest tests
+  ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+- **rf-commissioning**: Feed the full-run tests the extra RFTESTSTS read; check the run reached the
+  test ([#450](https://github.com/slaclab/sc_linac_physics/pull/450),
+  [`cdfc36c`](https://github.com/slaclab/sc_linac_physics/commit/cdfc36cc037974e95da1027cf7eab3cda2ea69f4))
+
+
+## v9.54.0 (2026-10-21)
+
+### Bug Fixes
+
+- **cli**: Sc-pv-info reads record fields from the owning record
+  ([#449](https://github.com/slaclab/sc_linac_physics/pull/449),
+  [`7b96919`](https://github.com/slaclab/sc_linac_physics/commit/7b9691944ff619ed1c6262b15d6de11c75bbfb6c))
+
+### Features
+
+- **cli**: Add sc-pv-info, a read-only description of an EPICS record
+  ([#449](https://github.com/slaclab/sc_linac_physics/pull/449),
+  [`7b96919`](https://github.com/slaclab/sc_linac_physics/commit/7b9691944ff619ed1c6262b15d6de11c75bbfb6c))
+
+- **cli**: Let sc-pv-info find cryo, decarad, vacuum and magnet suffixes
+  ([#449](https://github.com/slaclab/sc_linac_physics/pull/449),
+  [`7b96919`](https://github.com/slaclab/sc_linac_physics/commit/7b9691944ff619ed1c6262b15d6de11c75bbfb6c))
+
+
+## v9.53.0 (2026-10-21)
+
+### Bug Fixes
+
+- **q0**: A failed cryo write no longer skips the rest of cleanup
+  ([#406](https://github.com/slaclab/sc_linac_physics/pull/406),
+  [`60ae1a4`](https://github.com/slaclab/sc_linac_physics/commit/60ae1a4539db3607039d668e4532194da3c083aa))
+
+- **q0**: Read and write cryo PVs through PV, so failures are errors not None
+  ([#406](https://github.com/slaclab/sc_linac_physics/pull/406),
+  [`60ae1a4`](https://github.com/slaclab/sc_linac_physics/commit/60ae1a4539db3607039d668e4532194da3c083aa))
+
+- **q0**: Restore the saved DS level target in shut_off too
+  ([#406](https://github.com/slaclab/sc_linac_physics/pull/406),
+  [`60ae1a4`](https://github.com/slaclab/sc_linac_physics/commit/60ae1a4539db3607039d668e4532194da3c083aa))
+
+- **q0**: Restore the starting DS level target, leave SSAs on at shut_off
+  ([#406](https://github.com/slaclab/sc_linac_physics/pull/406),
+  [`60ae1a4`](https://github.com/slaclab/sc_linac_physics/commit/60ae1a4539db3607039d668e4532194da3c083aa))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#400](https://github.com/slaclab/sc_linac_physics/pull/400),
+  [`7695773`](https://github.com/slaclab/sc_linac_physics/commit/7695773eeab12025685950f3d09d925e132eb27f))
+
+- **q0**: Full sentences in the _attempt_each docstring
+  ([#406](https://github.com/slaclab/sc_linac_physics/pull/406),
+  [`60ae1a4`](https://github.com/slaclab/sc_linac_physics/commit/60ae1a4539db3607039d668e4532194da3c083aa))
+
+- **rf-commissioning**: Say cavity char keeps a recent SSA calibration
+  ([#400](https://github.com/slaclab/sc_linac_physics/pull/400),
+  [`7695773`](https://github.com/slaclab/sc_linac_physics/commit/7695773eeab12025685950f3d09d925e132eb27f))
+
+### Features
+
+- **rf-commissioning**: Ask before recalibrating an old SSA in cavity char
+  ([#400](https://github.com/slaclab/sc_linac_physics/pull/400),
+  [`7695773`](https://github.com/slaclab/sc_linac_physics/commit/7695773eeab12025685950f3d09d925e132eb27f))
+
+- **rf-commissioning**: Cavity char calibrates the SSA and tunes before measuring
+  ([#400](https://github.com/slaclab/sc_linac_physics/pull/400),
+  [`7695773`](https://github.com/slaclab/sc_linac_physics/commit/7695773eeab12025685950f3d09d925e132eb27f))
+
+- **rf-commissioning**: Cavity char panel runs the new setup steps
+  ([#400](https://github.com/slaclab/sc_linac_physics/pull/400),
+  [`7695773`](https://github.com/slaclab/sc_linac_physics/commit/7695773eeab12025685950f3d09d925e132eb27f))
+
+- **sc-linac**: Read the SSA calibration time from SSA:CALTS
+  ([#400](https://github.com/slaclab/sc_linac_physics/pull/400),
+  [`7695773`](https://github.com/slaclab/sc_linac_physics/commit/7695773eeab12025685950f3d09d925e132eb27f))
+
+
+## v9.52.0 (2026-10-21)
+
+### Bug Fixes
+
+- **archiver**: Chunk string PVs from their ncount totals
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **archiver**: Count every window before falling back to one request
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **archiver**: Fetch long windows in chunks sized by bytes
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **q0**: Report ValueError from calc_q0 through Q0Worker's error signal
+  ([#443](https://github.com/slaclab/sc_linac_physics/pull/443),
+  [`c1d7726`](https://github.com/slaclab/sc_linac_physics/commit/c1d77264ecc035d0e50a8606e9f683294c8be355))
+
+- **q0**: Stop rewriting the data file when loading a Q0 measurement
+  ([#415](https://github.com/slaclab/sc_linac_physics/pull/415),
+  [`ebd2b1e`](https://github.com/slaclab/sc_linac_physics/commit/ebd2b1e938e676a1af353c49c01dabb820aa9471))
+
+### Code Style
+
+- **cli**: Wrap sc-edm module docstring under flake8's line limit
+  ([#441](https://github.com/slaclab/sc_linac_physics/pull/441),
+  [`80e93d9`](https://github.com/slaclab/sc_linac_physics/commit/80e93d9eab71ab7e1164b39261ff7a86ecf33a90))
+
+### Documentation
+
+- **archiver**: Give the archiver client its own page
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **archiver**: Record that waveforms are not archived
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **archiver**: Say what the bad-reply comment means in plain words
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **archiver**: Say why the PV is wrapped in count_3600(...)
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **cli**: Point sc-edm module docstring at the docs page for examples
+  ([#441](https://github.com/slaclab/sc_linac_physics/pull/441),
+  [`80e93d9`](https://github.com/slaclab/sc_linac_physics/commit/80e93d9eab71ab7e1164b39261ff7a86ecf33a90))
+
+- **edm**: Record what the production test on lcls-srv01 showed
+  ([#441](https://github.com/slaclab/sc_linac_physics/pull/441),
+  [`80e93d9`](https://github.com/slaclab/sc_linac_physics/commit/80e93d9eab71ab7e1164b39261ff7a86ecf33a90))
+
+- **edm**: Say what SELCHAR selects on the cavity main screen
+  ([#441](https://github.com/slaclab/sc_linac_physics/pull/441),
+  [`80e93d9`](https://github.com/slaclab/sc_linac_physics/commit/80e93d9eab71ab7e1164b39261ff7a86ecf33a90))
+
+### Features
+
+- **cli**: Add sc-edm to open SRF EDM screens from the terminal
+  ([#441](https://github.com/slaclab/sc_linac_physics/pull/441),
+  [`80e93d9`](https://github.com/slaclab/sc_linac_physics/commit/80e93d9eab71ab7e1164b39261ff7a86ecf33a90))
+
+- **edm**: Name the cavity screen tabs and add --char for sub-tabs
+  ([#441](https://github.com/slaclab/sc_linac_physics/pull/441),
+  [`80e93d9`](https://github.com/slaclab/sc_linac_physics/commit/80e93d9eab71ab7e1164b39261ff7a86ecf33a90))
+
+### Performance Improvements
+
+- **archiver**: Build each chunk's frame as it arrives
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+- **archiver**: Plan chunks from the archiver's own sample counts
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+### Refactoring
+
+- **archiver**: Expose the chunk loop as iter_range_chunks
+  ([#376](https://github.com/slaclab/sc_linac_physics/pull/376),
+  [`3a32b5f`](https://github.com/slaclab/sc_linac_physics/commit/3a32b5f722d9a22d148c755ddf8319a5eca00e6c))
+
+
 ## v9.51.0 (2026-10-21)
 
 ### Bug Fixes

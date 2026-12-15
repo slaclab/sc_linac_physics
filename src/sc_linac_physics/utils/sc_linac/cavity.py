@@ -3,7 +3,11 @@ import time
 from datetime import datetime
 from typing import Optional, Callable, TYPE_CHECKING
 
-from sc_linac_physics.utils.epics import PV, EPICS_INVALID_VAL, PVInvalidError
+from sc_linac_physics.utils.epics import (
+    LazyPV,
+    EPICS_INVALID_VAL,
+    PVInvalidError,
+)
 from sc_linac_physics.utils.logger import BASE_LOG_DIR, custom_logger
 from sc_linac_physics.utils.sc_linac import linac_utils
 from sc_linac_physics.utils.sc_linac.linac_utils import (
@@ -88,153 +92,107 @@ class Cavity(linac_utils.SCLinacObject):
         )
         self.piezo: "Piezo" = self.rack.piezo_class(cavity=self)
 
-        self._calc_probe_q_pv_obj: Optional[PV] = None
         self.calc_probe_q_pv: str = self.pv_addr("QPROBE_CALC1.PROC")
         # PV names from Sebastian Aderhold on #372.
-        self._measured_probe_q_pv_obj: Optional[PV] = None
         self.measured_probe_q_pv: str = self.pv_addr("QPROBE_CALC2")
-        self._push_probe_q_pv_obj: Optional[PV] = None
         self.push_probe_q_pv: str = self.pv_addr("PUSH_QPROBECALC.PROC")
 
-        self._push_ssa_slope_pv_obj: Optional[PV] = None
         self.push_ssa_slope_pv: str = self.pv_addr("PUSH_SSA_SLOPE.PROC")
 
         self.save_ssa_slope_pv: str = self.pv_addr("SAVE_SSA_SLOPE.PROC")
-        self._save_ssa_slope_pv_obj: Optional[PV] = None
 
         self.interlock_reset_pv: str = self.pv_addr("INTLK_RESET_ALL")
-        self._interlock_reset_pv_obj: Optional[PV] = None
 
         self.drive_level_pv: str = self.pv_addr("SEL_ASET")
-        self._drive_level_pv_obj: Optional[PV] = None
 
         self.characterization_start_pv: str = self.pv_addr("PROBECALSTRT")
-        self._characterization_start_pv_obj: Optional[PV] = None
 
         self.characterization_status_pv: str = self.pv_addr("PROBECALSTS")
-        self._characterization_status_pv_obj: Optional[PV] = None
 
         self.current_q_loaded_pv: str = self.pv_addr("QLOADED")
 
         self.measured_loaded_q_pv: str = self.pv_addr("QLOADED_NEW")
-        self._measured_loaded_q_pv_obj: Optional[PV] = None
 
         self.push_loaded_q_pv: str = self.pv_addr("PUSH_QLOADED.PROC")
-        self._push_loaded_q_pv_obj: Optional[PV] = None
 
         self.save_q_loaded_pv: str = self.pv_addr("SAVE_QLOADED.PROC")
 
         self.current_cavity_scale_pv: str = self.pv_addr("CAV:SCALER_SEL.B")
 
         self.measured_scale_factor_pv: str = self.pv_addr("CAV:CAL_SCALEB_NEW")
-        self._measured_scale_factor_pv_obj: Optional[PV] = None
 
         self.push_scale_factor_pv: str = self.pv_addr("PUSH_CAV_SCALE.PROC")
-        self._push_scale_factor_pv_obj: Optional[PV] = None
 
         self.save_cavity_scale_pv: str = self.pv_addr("SAVE_CAV_SCALE.PROC")
 
         self.ades_pv: str = self.pv_addr("ADES")
-        self._ades_pv_obj: Optional[PV] = None
 
         self.acon_pv: str = self.pv_addr("ACON")
-        self._acon_pv_obj: Optional[PV] = None
 
         self.aact_pv: str = self.pv_addr("AACTMEAN")
-        self._aact_pv_obj: Optional[PV] = None
 
         self.ades_max_pv: str = self.pv_addr("ADES_MAX")
-        self._ades_max_pv_obj: Optional[PV] = None
 
         self.rf_mode_ctrl_pv: str = self.pv_addr("RFMODECTRL")
-        self._rf_mode_ctrl_pv_obj: Optional[PV] = None
 
         self.rf_mode_pv: str = self.pv_addr("RFMODE")
-        self._rf_mode_pv_obj: Optional[PV] = None
 
         self.rf_state_pv: str = self.pv_addr("RFSTATE")
-        self._rf_state_pv_obj: Optional[PV] = None
 
         self.rf_control_pv: str = self.pv_addr("RFCTRL")
-        self._rf_control_pv_obj: Optional[PV] = None
 
         self.pulse_go_pv: str = self.pv_addr("PULSE_DIFF_SUM")
-        self._pulse_go_pv_obj: Optional[PV] = None
 
         self.pulse_status_pv: str = self.pv_addr("PULSE_STATUS")
-        self._pulse_status_pv_obj: Optional[PV] = None
 
         self.pulse_on_time_pv: str = self.pv_addr("PULSE_ONTIME")
-        self._pulse_on_time_pv_obj: Optional[PV] = None
 
         self.rev_waveform_pv: str = self.pv_addr("REV:AWF")
         self.fwd_waveform_pv: str = self.pv_addr("FWD:AWF")
         self.cav_waveform_pv: str = self.pv_addr("CAV:AWF")
 
         self.stepper_temp_pv: str = self.pv_addr("STEPTEMP")
-        self._stepper_temp_pv_obj: Optional[PV] = None
 
         self.df_cold_pv: str = self.pv_addr("DF_COLD")
-        self._df_cold_pv_obj: Optional[PV] = None
 
         # FSCAN (π-mode scan) cavity-level PVs.
         self.fscan_sel_pv: str = self.pv_addr("FSCAN:SEL")
-        self._fscan_sel_pv_obj: Optional[PV] = None
         self.fscan_8pi9_mode_pv: str = self.pv_addr("FSCAN:8PI9MODE")
-        self._fscan_8pi9_mode_pv_obj: Optional[PV] = None
         self.fscan_7pi9_mode_pv: str = self.pv_addr("FSCAN:7PI9MODE")
-        self._fscan_7pi9_mode_pv_obj: Optional[PV] = None
         self.fscan_push_8pi9_pv: str = self.pv_addr("FSCAN:PUSH_8PI9.PROC")
-        self._fscan_push_8pi9_pv_obj: Optional[PV] = None
         self.fscan_push_7pi9_pv: str = self.pv_addr("FSCAN:PUSH_7PI9.PROC")
-        self._fscan_push_7pi9_pv_obj: Optional[PV] = None
 
         self.detune_best_pv: str = self.pv_addr("DFBEST")
-        self._detune_best_pv_obj: Optional[PV] = None
 
         self.detune_chirp_pv: str = self.pv_addr("CHIRP:DF")
-        self._detune_chirp_pv_obj: Optional[PV] = None
 
         self.rf_permit_pv: str = self.pv_addr("RFPERMIT")
-        self._rf_permit_pv_obj: Optional[PV] = None
 
         self.quench_latch_pv: str = self.pv_addr("QUENCH_LTCH")
-        self._quench_latch_pv_obj: Optional[PV] = None
 
         self.quench_bypass_pv: str = self.pv_addr("QUENCH_BYP")
 
         self.cw_data_decimation_pv: str = self.pv_addr("ACQ_DECIM_SEL.A")
-        self._cw_data_decim_pv_obj: Optional[PV] = None
 
         self.pulsed_data_decimation_pv: str = self.pv_addr("ACQ_DECIM_SEL.C")
-        self._pulsed_data_decim_pv_obj: Optional[PV] = None
 
         self.tune_config_pv: str = self.pv_addr("TUNE_CONFIG")
-        self._tune_config_pv_obj: Optional[PV] = None
 
         self.chirp_freq_start_pv: str = self.chirp_prefix + "FREQ_START"
-        self._chirp_freq_start_pv_obj: Optional[PV] = None
 
         self.chirp_freq_stop_pv: str = self.chirp_prefix + "FREQ_STOP"
-        self._chirp_freq_stop_pv_obj: Optional[PV] = None
 
         self.hw_mode_pv: str = self.pv_addr("HWMODE")
-        self._hw_mode_pv_obj: Optional[PV] = None
 
         self.char_timestamp_pv: str = self.pv_addr("PROBECALTS")
-        self._char_timestamp_pv_obj: Optional[PV] = None
 
         self.progress_pv: str = self.auto_pv_addr("PROG")
-        self._progress_pv_obj: Optional[PV] = None
 
         self.status_pv: str = self.auto_pv_addr("STATUS")
-        self._status_pv_obj: Optional[PV] = None
 
         self.status_msg_pv: str = self.auto_pv_addr("MSG")
-        self._status_msg_pv_obj: Optional[PV] = None
 
         self.note_pv: str = self.auto_pv_addr("NOTE")
-        self._note_pv_obj: Optional[PV] = None
 
     def __str__(self):
         return (
@@ -269,17 +227,9 @@ class Cavity(linac_utils.SCLinacObject):
     def pv_prefix(self):
         return self._pv_prefix
 
-    @property
-    def note_pv_obj(self) -> PV:
-        if not self._note_pv_obj:
-            self._note_pv_obj = PV(self.note_pv)
-        return self._note_pv_obj
+    note_pv_obj = LazyPV("note_pv")
 
-    @property
-    def status_pv_obj(self):
-        if not self._status_pv_obj:
-            self._status_pv_obj = PV(self.status_pv)
-        return self._status_pv_obj
+    status_pv_obj = LazyPV("status_pv")
 
     @property
     def status(self):
@@ -293,11 +243,7 @@ class Cavity(linac_utils.SCLinacObject):
     def script_is_running(self) -> bool:
         return self.status == STATUS_RUNNING_VALUE
 
-    @property
-    def progress_pv_obj(self):
-        if not self._progress_pv_obj:
-            self._progress_pv_obj = PV(self.progress_pv)
-        return self._progress_pv_obj
+    progress_pv_obj = LazyPV("progress_pv")
 
     @property
     def progress(self) -> float:
@@ -307,11 +253,7 @@ class Cavity(linac_utils.SCLinacObject):
     def progress(self, value: float):
         self.progress_pv_obj.put(value)
 
-    @property
-    def status_msg_pv_obj(self) -> PV:
-        if not self._status_msg_pv_obj:
-            self._status_msg_pv_obj = PV(self.status_msg_pv)
-        return self._status_msg_pv_obj
+    status_msg_pv_obj = LazyPV("status_msg_pv")
 
     @property
     def status_message(self):
@@ -352,18 +294,12 @@ class Cavity(linac_utils.SCLinacObject):
     def microsteps_per_hz(self):
         return 1 / self.stepper_tuner.hz_per_microstep
 
-    def start_characterization(self):
-        if not self._characterization_start_pv_obj:
-            self._characterization_start_pv_obj = PV(
-                self.characterization_start_pv
-            )
-        self._characterization_start_pv_obj.put(1, wait=False)
+    characterization_start_pv_obj = LazyPV("characterization_start_pv")
 
-    @property
-    def cw_data_decimation_pv_obj(self) -> PV:
-        if not self._cw_data_decim_pv_obj:
-            self._cw_data_decim_pv_obj = PV(self.cw_data_decimation_pv)
-        return self._cw_data_decim_pv_obj
+    def start_characterization(self):
+        self.characterization_start_pv_obj.put(1, wait=False)
+
+    cw_data_decimation_pv_obj = LazyPV("cw_data_decimation_pv")
 
     @property
     def cw_data_decimation(self):
@@ -373,11 +309,7 @@ class Cavity(linac_utils.SCLinacObject):
     def cw_data_decimation(self, value: float):
         self.cw_data_decimation_pv_obj.put(value)
 
-    @property
-    def pulsed_data_decimation_pv_obj(self) -> PV:
-        if not self._pulsed_data_decim_pv_obj:
-            self._pulsed_data_decim_pv_obj = PV(self.pulsed_data_decimation_pv)
-        return self._pulsed_data_decim_pv_obj
+    pulsed_data_decimation_pv_obj = LazyPV("pulsed_data_decimation_pv")
 
     @property
     def pulsed_data_decimation(self):
@@ -387,11 +319,7 @@ class Cavity(linac_utils.SCLinacObject):
     def pulsed_data_decimation(self, value):
         self.pulsed_data_decimation_pv_obj.put(value)
 
-    @property
-    def rf_control_pv_obj(self) -> PV:
-        if not self._rf_control_pv_obj:
-            self._rf_control_pv_obj = PV(self.rf_control_pv)
-        return self._rf_control_pv_obj
+    rf_control_pv_obj = LazyPV("rf_control_pv")
 
     @property
     def rf_control(self):
@@ -401,17 +329,13 @@ class Cavity(linac_utils.SCLinacObject):
     def rf_control(self, value):
         self.rf_control_pv_obj.put(value)
 
-    @property
-    def rf_mode(self):
-        if not self._rf_mode_pv_obj:
-            self._rf_mode_pv_obj = PV(self.rf_mode_pv)
-        return self._rf_mode_pv_obj.get()
+    rf_mode_pv_obj = LazyPV("rf_mode_pv")
 
     @property
-    def rf_mode_ctrl_pv_obj(self) -> PV:
-        if not self._rf_mode_ctrl_pv_obj:
-            self._rf_mode_ctrl_pv_obj = PV(self.rf_mode_ctrl_pv)
-        return self._rf_mode_ctrl_pv_obj
+    def rf_mode(self):
+        return self.rf_mode_pv_obj.get()
+
+    rf_mode_ctrl_pv_obj = LazyPV("rf_mode_ctrl_pv")
 
     def set_chirp_mode(self):
         self.rf_mode_ctrl_pv_obj.put(linac_utils.RF_MODE_CHIRP)
@@ -425,11 +349,7 @@ class Cavity(linac_utils.SCLinacObject):
     def set_selap_mode(self):
         self.rf_mode_ctrl_pv_obj.put(linac_utils.RF_MODE_SELAP)
 
-    @property
-    def drive_level_pv_obj(self):
-        if not self._drive_level_pv_obj:
-            self._drive_level_pv_obj = PV(self.drive_level_pv)
-        return self._drive_level_pv_obj
+    drive_level_pv_obj = LazyPV("drive_level_pv")
 
     @property
     def drive_level(self):
@@ -439,23 +359,21 @@ class Cavity(linac_utils.SCLinacObject):
     def drive_level(self, value):
         self.drive_level_pv_obj.put(value)
 
+    push_ssa_slope_pv_obj = LazyPV("push_ssa_slope_pv")
+
     def push_ssa_slope(self):
-        if not self._push_ssa_slope_pv_obj:
-            self._push_ssa_slope_pv_obj = PV(
-                self._pv_prefix + "PUSH_SSA_SLOPE.PROC"
-            )
-        self._push_ssa_slope_pv_obj.put(1, wait=False)
+        self.push_ssa_slope_pv_obj.put(1, wait=False)
+
+    save_ssa_slope_pv_obj = LazyPV("save_ssa_slope_pv")
 
     def save_ssa_slope(self):
-        if not self._save_ssa_slope_pv_obj:
-            self._save_ssa_slope_pv_obj = PV(self.save_ssa_slope_pv)
-        self._save_ssa_slope_pv_obj.put(1, wait=False)
+        self.save_ssa_slope_pv_obj.put(1, wait=False)
+
+    measured_loaded_q_pv_obj = LazyPV("measured_loaded_q_pv")
 
     @property
     def measured_loaded_q(self) -> float:
-        if not self._measured_loaded_q_pv_obj:
-            self._measured_loaded_q_pv_obj = PV(self.measured_loaded_q_pv)
-        return self._measured_loaded_q_pv_obj.get()
+        return self.measured_loaded_q_pv_obj.get()
 
     @property
     def measured_loaded_q_in_tolerance(self) -> bool:
@@ -465,18 +383,16 @@ class Cavity(linac_utils.SCLinacObject):
             <= self.loaded_q_upper_limit
         )
 
+    push_loaded_q_pv_obj = LazyPV("push_loaded_q_pv")
+
     def push_loaded_q(self):
-        if not self._push_loaded_q_pv_obj:
-            self._push_loaded_q_pv_obj = PV(self.push_loaded_q_pv)
-        self._push_loaded_q_pv_obj.put(1, wait=False)
+        self.push_loaded_q_pv_obj.put(1, wait=False)
+
+    measured_scale_factor_pv_obj = LazyPV("measured_scale_factor_pv")
 
     @property
     def measured_scale_factor(self) -> float:
-        if not self._measured_scale_factor_pv_obj:
-            self._measured_scale_factor_pv_obj = PV(
-                self.measured_scale_factor_pv
-            )
-        return self._measured_scale_factor_pv_obj.get()
+        return self.measured_scale_factor_pv_obj.get()
 
     @property
     def measured_scale_factor_in_tolerance(self) -> bool:
@@ -486,18 +402,16 @@ class Cavity(linac_utils.SCLinacObject):
             <= self.scale_factor_upper_limit
         )
 
+    push_scale_factor_pv_obj = LazyPV("push_scale_factor_pv")
+
     def push_scale_factor(self):
-        if not self._push_scale_factor_pv_obj:
-            self._push_scale_factor_pv_obj = PV(self.push_scale_factor_pv)
-        self._push_scale_factor_pv_obj.put(1, wait=False)
+        self.push_scale_factor_pv_obj.put(1, wait=False)
+
+    characterization_status_pv_obj = LazyPV("characterization_status_pv")
 
     @property
     def characterization_status(self):
-        if not self._characterization_status_pv_obj:
-            self._characterization_status_pv_obj = PV(
-                self.characterization_status_pv
-            )
-        return self._characterization_status_pv_obj.get()
+        return self.characterization_status_pv_obj.get()
 
     @property
     def characterization_running(self) -> bool:
@@ -513,69 +427,63 @@ class Cavity(linac_utils.SCLinacObject):
             == linac_utils.CHARACTERIZATION_CRASHED_VALUE
         )
 
+    pulse_on_time_pv_obj = LazyPV("pulse_on_time_pv")
+
     @property
     def pulse_on_time(self):
-        if not self._pulse_on_time_pv_obj:
-            self._pulse_on_time_pv_obj = PV(self.pulse_on_time_pv)
-        return self._pulse_on_time_pv_obj.get()
+        return self.pulse_on_time_pv_obj.get()
 
     @pulse_on_time.setter
     def pulse_on_time(self, value: int):
-        if not self._pulse_on_time_pv_obj:
-            self._pulse_on_time_pv_obj = PV(self.pulse_on_time_pv)
-        self._pulse_on_time_pv_obj.put(value)
+        self.pulse_on_time_pv_obj.put(value)
+
+    pulse_status_pv_obj = LazyPV("pulse_status_pv")
 
     @property
     def pulse_status(self):
-        if not self._pulse_status_pv_obj:
-            self._pulse_status_pv_obj = PV(self.pulse_status_pv)
-        return self._pulse_status_pv_obj.get()
+        return self.pulse_status_pv_obj.get()
+
+    rf_permit_pv_obj = LazyPV("rf_permit_pv")
 
     @property
     def rf_permit(self):
-        if not self._rf_permit_pv_obj:
-            self._rf_permit_pv_obj = PV(self.rf_permit_pv)
-        return self._rf_permit_pv_obj.get()
+        return self.rf_permit_pv_obj.get()
 
     @property
     def rf_inhibited(self) -> bool:
         return self.rf_permit == 0
 
+    ades_pv_obj = LazyPV("ades_pv")
+
     @property
     def ades(self):
-        if not self._ades_pv_obj:
-            self._ades_pv_obj = PV(self.ades_pv)
-        return self._ades_pv_obj.get()
+        return self.ades_pv_obj.get()
 
     @ades.setter
     def ades(self, value: float):
-        if not self._ades_pv_obj:
-            self._ades_pv_obj = PV(self._pv_prefix + "ADES")
-        self._ades_pv_obj.put(value)
+        self.ades_pv_obj.put(value)
+
+    acon_pv_obj = LazyPV("acon_pv")
 
     @property
     def acon(self):
-        if not self._acon_pv_obj:
-            self._acon_pv_obj = PV(self.acon_pv)
-        return self._acon_pv_obj.get()
+        return self.acon_pv_obj.get()
 
     @acon.setter
     def acon(self, value: float):
-        if not self._acon_pv_obj:
-            self._acon_pv_obj = PV(self.acon_pv)
-        self._acon_pv_obj.put(value)
+        self.acon_pv_obj.put(value)
+
+    aact_pv_obj = LazyPV("aact_pv")
 
     @property
     def aact(self):
-        if not self._aact_pv_obj:
-            self._aact_pv_obj = PV(self.aact_pv)
-        return self._aact_pv_obj.get()
+        return self.aact_pv_obj.get()
+
+    ades_max_pv_obj = LazyPV("ades_max_pv")
 
     @property
     def ades_max(self):
-        if not self._ades_max_pv_obj:
-            self._ades_max_pv_obj = PV(self.ades_max_pv)
-        return self._ades_max_pv_obj.get()
+        return self.ades_max_pv_obj.get()
 
     @property
     def edm_macro_string(self):
@@ -610,11 +518,7 @@ class Cavity(linac_utils.SCLinacObject):
         area = self.cryomodule.linac.name
         return f"CM={cm},AREA={area}"
 
-    @property
-    def hw_mode_pv_obj(self) -> PV:
-        if not self._hw_mode_pv_obj:
-            self._hw_mode_pv_obj = PV(self.hw_mode_pv)
-        return self._hw_mode_pv_obj
+    hw_mode_pv_obj = LazyPV("hw_mode_pv")
 
     @property
     def hw_mode(self):
@@ -628,25 +532,17 @@ class Cavity(linac_utils.SCLinacObject):
     def is_offline(self) -> bool:
         return self.hw_mode == linac_utils.HW_MODE_OFFLINE_VALUE
 
+    quench_latch_pv_obj = LazyPV("quench_latch_pv")
+
     @property
     def is_quenched(self) -> bool:
-        if not self._quench_latch_pv_obj:
-            self._quench_latch_pv_obj = PV(self.quench_latch_pv)
-        if self._quench_latch_pv_obj.severity == EPICS_INVALID_VAL:
+        if self.quench_latch_pv_obj.severity == EPICS_INVALID_VAL:
             raise PVInvalidError(f"{self} quench latch PV invalid")
-        return self._quench_latch_pv_obj.get() == 1
+        return self.quench_latch_pv_obj.get() == 1
 
-    @property
-    def tune_config_pv_obj(self) -> PV:
-        if not self._tune_config_pv_obj:
-            self._tune_config_pv_obj = PV(self.tune_config_pv)
-        return self._tune_config_pv_obj
+    tune_config_pv_obj = LazyPV("tune_config_pv")
 
-    @property
-    def chirp_freq_start_pv_obj(self) -> PV:
-        if not self._chirp_freq_start_pv_obj:
-            self._chirp_freq_start_pv_obj = PV(self.chirp_freq_start_pv)
-        return self._chirp_freq_start_pv_obj
+    chirp_freq_start_pv_obj = LazyPV("chirp_freq_start_pv")
 
     @property
     def chirp_freq_start(self):
@@ -656,39 +552,31 @@ class Cavity(linac_utils.SCLinacObject):
     def chirp_freq_start(self, value):
         self.chirp_freq_start_pv_obj.put(value)
 
-    @property
-    def freq_stop_pv_obj(self) -> PV:
-        if not self._chirp_freq_stop_pv_obj:
-            self._chirp_freq_stop_pv_obj = PV(self.chirp_freq_stop_pv)
-        return self._chirp_freq_stop_pv_obj
+    chirp_freq_stop_pv_obj = LazyPV("chirp_freq_stop_pv")
 
     @property
     def chirp_freq_stop(self):
-        return self.freq_stop_pv_obj.get()
+        return self.chirp_freq_stop_pv_obj.get()
 
     @chirp_freq_stop.setter
     def chirp_freq_stop(self, value):
-        self.freq_stop_pv_obj.put(value)
+        self.chirp_freq_stop_pv_obj.put(value)
 
-    @property
-    def calc_probe_q_pv_obj(self) -> PV:
-        if not self._calc_probe_q_pv_obj:
-            self._calc_probe_q_pv_obj = PV(self.calc_probe_q_pv)
-        return self._calc_probe_q_pv_obj
+    calc_probe_q_pv_obj = LazyPV("calc_probe_q_pv")
 
     def calculate_probe_q(self):
         self.calc_probe_q_pv_obj.put(1, wait=False)
 
+    measured_probe_q_pv_obj = LazyPV("measured_probe_q_pv")
+
     @property
     def measured_probe_q(self) -> float:
-        if not self._measured_probe_q_pv_obj:
-            self._measured_probe_q_pv_obj = PV(self.measured_probe_q_pv)
-        return self._measured_probe_q_pv_obj.get()
+        return self.measured_probe_q_pv_obj.get()
+
+    push_probe_q_pv_obj = LazyPV("push_probe_q_pv")
 
     def push_probe_q(self):
-        if not self._push_probe_q_pv_obj:
-            self._push_probe_q_pv_obj = PV(self.push_probe_q_pv)
-        self._push_probe_q_pv_obj.put(1, wait=False)
+        self.push_probe_q_pv_obj.put(1, wait=False)
 
     def set_chirp_range(self, offset: int):
         offset = abs(offset)
@@ -701,11 +589,7 @@ class Cavity(linac_utils.SCLinacObject):
         self.chirp_freq_stop = offset
         self.set_status_message("Chirp range set successfully", logging.INFO)
 
-    @property
-    def rf_state_pv_obj(self) -> PV:
-        if not self._rf_state_pv_obj:
-            self._rf_state_pv_obj = PV(self.rf_state_pv)
-        return self._rf_state_pv_obj
+    rf_state_pv_obj = LazyPV("rf_state_pv")
 
     @property
     def rf_state(self):
@@ -738,10 +622,22 @@ class Cavity(linac_utils.SCLinacObject):
             else -delta_hz
         )
 
-    def move_to_resonance(self, reset_signed_steps=False, use_sela=False):
+    def move_to_resonance(
+        self,
+        reset_signed_steps=False,
+        use_sela=False,
+        max_stepper_temp: Optional[float] = None,
+    ):
+        """Tune to resonance with the stepper.
+
+        max_stepper_temp is passed to every _auto_tune pass; None (auto setup's
+        default) means no stepper temperature guard.
+        """
+
         def delta_detune():
             return self.detune
 
+        self._refuse_nonzero_freq_offset()
         self.setup_tuning(use_sela=use_sela)
         mode = "SELA" if use_sela else "chirp"
         self.set_status_message(
@@ -758,6 +654,7 @@ class Cavity(linac_utils.SCLinacObject):
             delta_hz_func=delta_detune,
             tolerance=(500 if self.cryomodule.is_harmonic_linearizer else 50),
             reset_signed_steps=reset_signed_steps,
+            max_stepper_temp=max_stepper_temp,
         )
 
         if use_sela:
@@ -766,63 +663,68 @@ class Cavity(linac_utils.SCLinacObject):
                 delta_hz_func=self.delta_piezo,
                 tolerance=5 * self.piezo.hz_per_v,
                 reset_signed_steps=False,
+                max_stepper_temp=max_stepper_temp,
             )
 
         self.tune_config_pv_obj.put(linac_utils.TUNE_CONFIG_RESONANCE_VALUE)
 
-    @property
-    def detune_best_pv_obj(self) -> PV:
-        if not self._detune_best_pv_obj:
-            self._detune_best_pv_obj = PV(self.detune_best_pv)
-        return self._detune_best_pv_obj
+    def _refuse_nonzero_freq_offset(self):
+        """Raise DetuneError if the rack FREQ_OFFSET is nonzero.
+
+        move_to_resonance drives CHIRP:DF (or DFBEST) to 0. CHIRP:DF reads
+        relative to the rack FREQ_OFFSET, so with an offset it would stop at
+        the offset, not at resonance, and still write TUNE_CONFIG RESONANCE.
+        Reads one PV and writes nothing.
+
+        CHECK: does DFBEST also read relative to FREQ_OFFSET? The SELA pass
+        reads it. Only CHIRP:DF was checked against the archive.
+        """
+        freq_offset = self.rack.freq_offset
+        if freq_offset != 0:
+            message = (
+                f"{self} not tuning: {self.rack.freq_offset_pv} is "
+                f"{freq_offset} Hz. Tuning would stop at the offset, not at "
+                "resonance. Zero it first."
+            )
+            self.set_status_message(
+                message,
+                logging.ERROR,
+                extra_data={
+                    "freq_offset_hz": freq_offset,
+                    "freq_offset_pv": self.rack.freq_offset_pv,
+                    "cavity": str(self),
+                },
+            )
+            raise linac_utils.DetuneError(message)
 
     @property
-    def detune_chirp_pv_obj(self) -> PV:
-        if not self._detune_chirp_pv_obj:
-            self._detune_chirp_pv_obj = PV(self.detune_chirp_pv)
-        return self._detune_chirp_pv_obj
+    def real_detune(self) -> float:
+        """Detune from resonance in Hz: CHIRP:DF + the rack FREQ_OFFSET.
 
-    @property
-    def stepper_temp_pv_obj(self) -> PV:
-        if not self._stepper_temp_pv_obj:
-            self._stepper_temp_pv_obj = PV(self.stepper_temp_pv)
-        return self._stepper_temp_pv_obj
+        CHIRP:DF reads relative to the offset. On H1/H2, CHIRP:DF dropped by
+        exactly the offset change on 66 idle offset changes in the 2023-2025
+        archive (Lisa Zacarias, "Stepper SCALE on the harmonic linearizers",
+        2026-11-02).
+        """
+        return self.detune_chirp + self.rack.freq_offset
 
-    @property
-    def df_cold_pv_obj(self) -> PV:
-        if not self._df_cold_pv_obj:
-            self._df_cold_pv_obj = PV(self.df_cold_pv)
-        return self._df_cold_pv_obj
+    detune_best_pv_obj = LazyPV("detune_best_pv")
 
-    @property
-    def fscan_sel_pv_obj(self) -> PV:
-        if not self._fscan_sel_pv_obj:
-            self._fscan_sel_pv_obj = PV(self.fscan_sel_pv)
-        return self._fscan_sel_pv_obj
+    detune_chirp_pv_obj = LazyPV("detune_chirp_pv")
 
-    @property
-    def fscan_8pi9_mode_pv_obj(self) -> PV:
-        if not self._fscan_8pi9_mode_pv_obj:
-            self._fscan_8pi9_mode_pv_obj = PV(self.fscan_8pi9_mode_pv)
-        return self._fscan_8pi9_mode_pv_obj
+    stepper_temp_pv_obj = LazyPV("stepper_temp_pv")
 
-    @property
-    def fscan_7pi9_mode_pv_obj(self) -> PV:
-        if not self._fscan_7pi9_mode_pv_obj:
-            self._fscan_7pi9_mode_pv_obj = PV(self.fscan_7pi9_mode_pv)
-        return self._fscan_7pi9_mode_pv_obj
+    df_cold_pv_obj = LazyPV("df_cold_pv")
 
-    @property
-    def fscan_push_8pi9_pv_obj(self) -> PV:
-        if not self._fscan_push_8pi9_pv_obj:
-            self._fscan_push_8pi9_pv_obj = PV(self.fscan_push_8pi9_pv)
-        return self._fscan_push_8pi9_pv_obj
+    fscan_sel_pv_obj = LazyPV("fscan_sel_pv")
 
-    @property
-    def fscan_push_7pi9_pv_obj(self) -> PV:
-        if not self._fscan_push_7pi9_pv_obj:
-            self._fscan_push_7pi9_pv_obj = PV(self.fscan_push_7pi9_pv)
-        return self._fscan_push_7pi9_pv_obj
+    fscan_8pi9_mode_pv_obj = LazyPV("fscan_8pi9_mode_pv")
+
+    fscan_7pi9_mode_pv_obj = LazyPV("fscan_7pi9_mode_pv")
+
+    fscan_push_8pi9_pv_obj = LazyPV("fscan_push_8pi9_pv")
+
+    fscan_push_7pi9_pv_obj = LazyPV("fscan_push_7pi9_pv")
 
     @property
     def detune_best(self):
@@ -853,14 +755,36 @@ class Cavity(linac_utils.SCLinacObject):
         reset_signed_steps: bool = False,
         iteration_callback: Optional[Callable[[], None]] = None,
         max_stepper_temp: Optional[float] = None,
+        expected_steps: Optional[int] = None,
+        step_estimator: Optional[Callable[[float], float]] = None,
+        min_tol_factor: float = 1.0,
     ):
+        """Step the tuner until abs(delta_hz_func()) <= tolerance.
+
+        The last three arguments let a caller replace the single-SCALE step
+        model, for tuners whose Hz per microstep changes along the range (the
+        H1/H2 flat zone). Left at their defaults, behavior is unchanged.
+
+        expected_steps: the step count the runaway guard compares against,
+            instead of the starting detune times microsteps_per_hz.
+        step_estimator: given delta_hz, the microsteps it takes to cover it.
+            Only the magnitude is used; the direction still comes from the
+            signs of delta_hz and SCALE, as without it.
+        min_tol_factor: a floor under linac_utils.stepper_tol_factor.
+        """
         if self.detune_invalid:
             raise linac_utils.DetuneError(f"{self} detune invalid")
 
         delta_hz = delta_hz_func()
-        expected_steps: int = abs(int(delta_hz * self.microsteps_per_hz))
+        expected_steps = (
+            abs(int(delta_hz * self.microsteps_per_hz))
+            if expected_steps is None
+            else expected_steps
+        )
 
-        stepper_tol_factor = linac_utils.stepper_tol_factor(expected_steps)
+        stepper_tol_factor = max(
+            linac_utils.stepper_tol_factor(expected_steps), min_tol_factor
+        )
 
         steps_moved: int = 0
         # Tracks whether the reported detune has ever budged. A tuner that is
@@ -895,9 +819,8 @@ class Cavity(linac_utils.SCLinacObject):
                 iteration_callback()
 
             microsteps_per_hz = self.microsteps_per_hz
-            # Undershoot on purpose; the reasoning is at the constant.
-            est_steps = int(
-                linac_utils.AUTO_TUNE_UNDERSHOOT * delta_hz * microsteps_per_hz
+            est_steps = self._estimate_steps(
+                delta_hz, microsteps_per_hz, step_estimator
             )
 
             # A zero step estimate commands no motion, so the detune cannot
@@ -981,6 +904,25 @@ class Cavity(linac_utils.SCLinacObject):
             if delta_hz != previous_delta_hz:
                 detune_ever_changed = True
 
+    @staticmethod
+    def _estimate_steps(
+        delta_hz: float,
+        microsteps_per_hz: float,
+        step_estimator: Optional[Callable[[float], float]] = None,
+    ) -> int:
+        """Signed microsteps for one _auto_tune move.
+
+        Without step_estimator: delta_hz * microsteps_per_hz (from SCALE).
+        With it: its magnitude, signed as delta_hz * microsteps_per_hz is.
+        Either way, times AUTO_TUNE_UNDERSHOOT, which undershoots on purpose;
+        the reasoning is at the constant.
+        """
+        steps = delta_hz * microsteps_per_hz
+        if step_estimator is not None:
+            sign = 1 if steps > 0 else -1 if steps < 0 else 0
+            steps = sign * abs(step_estimator(delta_hz))
+        return int(linac_utils.AUTO_TUNE_UNDERSHOOT * steps)
+
     def check_detune(self):
         if self.detune_invalid:
             if self.rf_mode == linac_utils.RF_MODE_CHIRP:
@@ -1023,11 +965,7 @@ class Cavity(linac_utils.SCLinacObject):
             self.pulse_on_time = linac_utils.NOMINAL_PULSED_ONTIME
             self.push_go_button()
 
-    @property
-    def pulse_go_pv_obj(self) -> PV:
-        if not self._pulse_go_pv_obj:
-            self._pulse_go_pv_obj = PV(self.pulse_go_pv)
-        return self._pulse_go_pv_obj
+    pulse_go_pv_obj = LazyPV("pulse_go_pv")
 
     def push_go_button(self):
         """
@@ -1140,6 +1078,15 @@ class Cavity(linac_utils.SCLinacObject):
     def request_abort(self):
         self.abort_flag = True
         self.set_status_message("Abort requested", logging.WARNING)
+
+    def check_operator_abort(self):
+        """The abort check used inside reset_interlocks.
+
+        Only an operator's abort belongs here. A subclass whose check_abort
+        adds checks that a reset is meant to clear (QuenchCavity's
+        uncaught-quench and radiation checks) overrides this to skip them.
+        """
+        self.check_abort()
 
     def check_abort(self):
         if self.abort_flag:
@@ -1281,8 +1228,21 @@ class Cavity(linac_utils.SCLinacObject):
                     f"+/-{chirp_range}Hz chirp range"
                 )
 
+    interlock_reset_pv_obj = LazyPV("interlock_reset_pv")
+
     def reset_interlocks(self, wait: int = 3, attempt: int = 0):
+        """Write INTLK_RESET_ALL, wait, and retry while RF is inhibited.
+
+        Retries up to INTERLOCK_RESET_ATTEMPTS times, waiting 2 s longer
+        each time (3, 5, 7... s), then raises CavityFaultError.
+
+        An operator abort is checked before each reset write and once a
+        second while waiting (check_operator_abort). On a plain Cavity that
+        turns RF off and raises CavityAbortError. Before, an abort waited
+        out every retry, up to about 48 s.
+        """
         # TODO see if it makes more sense to implement this non-recursively
+        self.check_operator_abort()
         self.set_status_message(
             f"Resetting interlocks (attempt {attempt + 1}, wait {wait}s)",
             logging.INFO,
@@ -1293,11 +1253,8 @@ class Cavity(linac_utils.SCLinacObject):
             },
         )
 
-        if not self._interlock_reset_pv_obj:
-            self._interlock_reset_pv_obj = PV(self.interlock_reset_pv)
-
-        self._interlock_reset_pv_obj.put(1, wait=False)
-        time.sleep(wait)
+        self.interlock_reset_pv_obj.put(1, wait=False)
+        self._sleep_checking_abort(wait)
 
         self.set_status_message("Checking RF permit status", logging.DEBUG)
         if self.rf_inhibited:
@@ -1326,11 +1283,25 @@ class Cavity(linac_utils.SCLinacObject):
                 "Interlocks successfully reset", logging.INFO
             )
 
+    def _sleep_checking_abort(self, seconds: float) -> None:
+        """Sleep for seconds in steps of at most 1 s, checking abort first.
+
+        Counts the steps instead of reading the clock, so a test that
+        replaces time.sleep still finishes.
+        """
+        remaining = seconds
+        while remaining > 0:
+            self.check_operator_abort()
+            step = min(1.0, remaining)
+            time.sleep(step)
+            remaining -= step
+        self.check_operator_abort()
+
+    char_timestamp_pv_obj = LazyPV("char_timestamp_pv")
+
     @property
     def characterization_timestamp(self) -> datetime:
-        if not self._char_timestamp_pv_obj:
-            self._char_timestamp_pv_obj = PV(self.char_timestamp_pv)
-        date_string = self._char_timestamp_pv_obj.get()
+        date_string = self.char_timestamp_pv_obj.get()
         time_readback = datetime.strptime(date_string, "%Y-%m-%d-%H:%M:%S")
         return time_readback
 

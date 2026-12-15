@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sc_linac_physics"
-version = "9.51.0"
+version = "9.73.0"
 description = "Controls, analysis, and displays for SC Linac operations"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -25,6 +25,7 @@ dependencies = [
     "pyyaml",
     "pydantic",
     "h5py",
+    "pyarrow>=14.0.1",  # CVE-2023-47248: older versions run code from a crafted file
     "requests",
     "scipy",
     "scikit-learn",
@@ -154,6 +155,8 @@ exclude = ["tests*", "docs*", "examples*", "logfiles*"]
     "displays/**/*",
     "applications/q0/calibrations/*",
     "applications/q0/data/*",
+    "utils/simulation/data/*",
+    "utils/sc_linac/data/*",
     "*.ui",
     "*.yaml",
     "*.yml",
@@ -175,6 +178,12 @@ upload_to_release = true
 major_on_zero = false
 tag_format = "v{version}"
 commit_message = "chore(release): {version} [skip ci]"
+
+# Push through the checkout's SSH remote (the release deploy key), not an
+# HTTPS URL built from GITHUB_TOKEN. GITHUB_TOKEN cannot bypass the main
+# ruleset; the deploy key can.
+[tool.semantic_release.remote]
+ignore_token_for_push = true
 
 [tool.semantic_release.commit_parser_options]
 allowed_tags = ["feat", "fix", "perf", "docs", "style", "chore", "test", "build", "ci", "refactor"]
@@ -229,6 +238,11 @@ sc-watcher = "sc_linac_physics.cli.watcher_commands:main"
 # EDM screens
 # ============================================================================
 sc-edm = "sc_linac_physics.cli.edm_commands:main"
+
+# ============================================================================
+# EPICS record inspection (read-only)
+# ============================================================================
+sc-pv-info = "sc_linac_physics.cli.pv_info:main"
 
 # ============================================================================
 # Simulation/Testing
