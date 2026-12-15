@@ -5,6 +5,7 @@ cryomodule in a linac. The old displays stay available as
 `sc-linac plotter-old` and `sc-linac cryo-signals-old`.
 """
 
+import html
 import resource
 from typing import Dict, List, Optional
 
@@ -79,6 +80,19 @@ def raise_open_file_limit(wanted: int = OPEN_FILE_LIMIT) -> None:
         resource.setrlimit(resource.RLIMIT_NOFILE, (target, hard))
 
 
+def legend_html(curves) -> str:
+    """A colored square and label per curve. Wraps between entries, never
+    inside one, so a long list takes more rows instead of running off.
+    Only the square is colored: labels in lime, teal or gray on the light
+    window background were hard to read."""
+    return "&nbsp;&nbsp; ".join(
+        f'<span style="white-space: nowrap">'
+        f'<span style="color: rgb{c.color}">&#9632;</span> '
+        f"{html.escape(c.label)}</span>"
+        for c in curves
+    )
+
+
 class PlotterDisplay(Display):
     INITIAL_VIEW = CUSTOM_VIEW
 
@@ -96,6 +110,19 @@ class PlotterDisplay(Display):
             empty_hint="Pick where and what on the left to plot."
         )
         self.plot.set_time_span(TIME_SPANS[DEFAULT_TIME_SPAN])
+        # The legend is a row above the plot, as in the cryo view. Drawn
+        # inside the plot it covered the top-left of the data, a large part
+        # of it with 10 decarad heads.
+        self.plot.set_legend_visible(False)
+        self.custom_legend = QLabel()
+        self.custom_legend.setWordWrap(True)
+        self.custom_legend.hide()
+        custom_layout = QVBoxLayout()
+        custom_layout.setContentsMargins(0, 0, 0, 0)
+        custom_layout.addWidget(self.custom_legend)
+        custom_layout.addWidget(self.plot)
+        custom_page = QWidget()
+        custom_page.setLayout(custom_layout)
         # The cryo view's y-axis range for each cryomodule signal. They are
         # kept when the operator switches linac, so ranges they set stay put.
         self.cryo_ranges: Dict[str, Optional[YRange]] = dict(
@@ -112,7 +139,7 @@ class PlotterDisplay(Display):
         cryo_page = QWidget()
         cryo_page.setLayout(cryo_layout)
         self.pages = QStackedWidget()
-        self.pages.addWidget(self.plot)
+        self.pages.addWidget(custom_page)
         self.pages.addWidget(cryo_page)
 
         self.selection_panel = self._selection_panel()
@@ -216,6 +243,7 @@ class PlotterDisplay(Display):
         for curve in new:
             self.plot.add_curve(curve)
             self.plotted.add(self.plot.curve(curve.pv))
+        self._update_custom_legend()
 
     def _confirm(self, total: int) -> bool:
         answer = QMessageBox.question(
@@ -228,13 +256,22 @@ class PlotterDisplay(Display):
     def remove_curve(self, pv: str) -> None:
         self.plot.remove_curve(pv)
         self.plotted.remove(pv)
+        self._update_custom_legend()
 
     def clear(self) -> None:
         self.plot.clear()
         self.plotted.clear()
+        self._update_custom_legend()
+
+    def _update_custom_legend(self) -> None:
+        curves = self.plot.curve_set.curves
+        self.custom_legend.setText(legend_html(curves))
+        self.custom_legend.setVisible(
+            self.legend_check.isChecked() and bool(curves)
+        )
 
     def _on_legend_toggled(self, shown: bool) -> None:
-        self.plot.set_legend_visible(shown)
+        self._update_custom_legend()
         self.cryo_legend.setVisible(shown)
 
     def _on_time_span_changed(self, text: str) -> None:
@@ -271,10 +308,7 @@ class PlotterDisplay(Display):
             self.cryo_grid.addWidget(plot, i // columns, i % columns)
             self.cryo_plots.append(plot)
         self.cryo_legend.setText(
-            "&nbsp;&nbsp;&nbsp;".join(
-                f'<span style="color: rgb{c.color}">&#9632; {c.label}</span>'
-                for c in self.cryo_plots[0].curve_set.curves
-            )
+            legend_html(self.cryo_plots[0].curve_set.curves)
             if self.cryo_plots
             else ""
         )

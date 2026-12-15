@@ -426,6 +426,34 @@ def test_cryo_grid_has_one_shared_legend(cryo_display):
     assert not cryo_display.cryo_legend.isVisible()
 
 
+def test_custom_legend_sits_above_the_plot(display):
+    """The Custom view's legend is a row above the plot, not drawn over the
+    curves, and follows adds, removes and the Show legend box."""
+    display.show()
+    assert not display.plot.plot.showLegend
+    assert not display.custom_legend.isVisible()  # nothing plotted yet
+
+    pick(display, CAV + ["Cavity 1"], "ades")
+    pick(display, CAV + ["Cavity 2"], "ades")
+    text = display.custom_legend.text()
+    for curve in display.plot.curve_set.curves:
+        assert curve.label in text
+        assert f"rgb{curve.color}" in text
+    assert display.custom_legend.isVisible()
+
+    display.legend_check.setChecked(False)
+    assert not display.custom_legend.isVisible()
+    display.legend_check.setChecked(True)
+
+    first, second = display.plot.curve_set.curves
+    display.remove_curve(first.pv)
+    assert first.label not in display.custom_legend.text()
+    assert second.label in display.custom_legend.text()
+
+    display.clear()
+    assert not display.custom_legend.isVisible()
+
+
 def test_cryo_plots_have_no_axis_titles(cryo_display):
     (plot,) = cryo_display.cryo_plots
     axis = plot.plot.plotItem.axes["Ds Level"]["item"]
