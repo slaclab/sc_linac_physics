@@ -313,6 +313,44 @@ def test_error_handling(gui):
     )
 
 
+def test_config_error_unlocks_start(qapp):
+    """A config error caught before any worker starts shows its popup and
+    leaves the window ready for another start, not stuck as running."""
+    main_window = "sc_linac_physics.applications.microphonics.gui.main_window"
+    with (
+        patch(f"{main_window}.PlotPanel", return_value=MockWidget()),
+        patch(f"{main_window}.StatusPanel", return_value=MockWidget()),
+        patch(f"{main_window}.ConfigPanel", return_value=MockWidget()),
+        patch(f"{main_window}.QMessageBox") as message_box,
+    ):
+        window = MicrophonicsGUI()
+        window.config_panel.mock.get_config.return_value = {
+            "cavities": {1: True}
+        }
+        window.config_panel.mock.get_selected_cm_count.return_value = 1
+        # No pv_base, so AsyncDataManager rejects it with acquisitionError
+        bad_config = {
+            "ACCL:L0B:0100:RESA": {
+                "cavities": [1],
+                "config": MeasurementConfig(channels=["DF"]),
+            }
+        }
+        with patch.object(
+            window, "_split_chassis_config", return_value=bad_config
+        ):
+            window._start_measurement_async()
+
+        message_box.assert_called_once()  # the "Acquisition Error" popup
+        assert window.data_manager.job_running is False
+        assert window.measurement_running is False
+        window.config_panel.mock.set_measurement_running.assert_called_with(
+            False
+        )
+
+        window.close()
+        window.deleteLater()
+
+
 def test_job_handling(gui):
     """Test job progress and completion handling."""
     # Setup initial state

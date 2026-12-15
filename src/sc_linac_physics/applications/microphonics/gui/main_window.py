@@ -52,9 +52,7 @@ class MicrophonicsGUI(Display):
         # Connect data manager signals
         self.data_manager.acquisitionProgress.connect(self._handle_progress)
         self.data_manager.acquisitionError.connect(
-            lambda chassis_id, msg: self._show_error_message(
-                f"Chassis {chassis_id}: {msg}", title="Acquisition Error"
-            )
+            self._handle_acquisition_error
         )
 
         # Main Layout
@@ -284,6 +282,19 @@ class MicrophonicsGUI(Display):
         """Enable/disable UI components based on measurement state."""
         self.measurement_running = is_running
         self.config_panel.set_measurement_running(is_running)
+
+    def _handle_acquisition_error(self, chassis_id: str, error_msg: str):
+        """Show a chassis error and stop treating the measurement as running.
+
+        AsyncDataManager.initiate_measurement sends this for a config error
+        it catches before starting any worker. By then
+        _start_measurement_async has already disabled Start, and no
+        jobError follows, so this handler re-enables it.
+        """
+        self._reset_measurement_ui_state(is_running=False)
+        self._show_error_message(
+            f"Chassis {chassis_id}: {error_msg}", title="Acquisition Error"
+        )
 
     def _handle_job_error(self, error_msg: str):
         """Handle job-level errors"""
