@@ -137,6 +137,15 @@ detaches after. Cancelling only sets a flag; nothing stops the thread from
 outside. In tests, pass `runner=run_inline` to run the call before `start()`
 returns, with no thread.
 
+## Uncaught exceptions (`utils/exception_hook.py`)
+
+`launch_python_display` calls `exception_hook.install()` in standalone mode,
+right after it creates the `PyDMApplication`. The hook replaces both
+`sys.excepthook` and `threading.excepthook`. An uncaught exception is logged
+with its traceback and shown in a non-blocking error popup on the main thread.
+Without the hook, PyQt5 aborts the app when an exception escapes
+`QThread.run()`.
+
 ## Qt utilities (`utils/qt.py`)
 
 ### `Worker(QThread)`
