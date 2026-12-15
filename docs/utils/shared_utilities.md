@@ -45,6 +45,8 @@ def ades_pv(self) -> PV:
 
 This keeps import time and test startup fast by avoiding hundreds of CA connections at module load.
 
+To find out what a PV's record does, and when a put needs `wait=False`, see [Reading an IOC Record](epics_records.md).
+
 ### `PVBatch` (`batch.py`)
 
 Use for bulk reads. Internally calls `epics.caget_many()` to fetch many PVs in a single round-trip, with fallback to individual reads on partial failure.
@@ -57,7 +59,7 @@ values = PVBatch.get_values(pv_names)
 # returns [val_for_pv1, val_for_pv2] — same order as input; None for disconnected PVs
 ```
 
-Prefer `PVBatch` when touching more than ~5 PVs at once (e.g., reading all 296 cavity amplitudes).
+Prefer `PVBatch` when touching more than ~5 PVs at once (e.g., reading all 480 cavity amplitudes).
 
 ### Exception types (`exceptions.py`)
 
@@ -108,15 +110,36 @@ logger.info("Starting SSA calibration", extra={"extra_data": {"cavity": "CM01:1"
 ```
 
 Notable behaviors:
-- File creation uses a safe umask to set group-writable permissions
-- `RetryFileHandlerFilter` retries log file creation every 60 s if the directory is missing (handles NFS mounts)
-- Pass `enable_retry=False` in tests to skip retries
+- New directories and files are created under umask 002, so they're group-writable (775 and 664). Existing permissions are left alone.
+- If the files can't be opened when the logger is created, it logs one warning and writes to the console only for the rest of the process. It doesn't retry.
+
+## Background work (`utils/background.py`)
+
+`BackgroundTask` runs one blocking call off the Qt main thread, on a daemon
+`threading.Thread`. The call gets the task as its first argument, so it can
+call `report_status()` and `report_progress()` and check `cancel_requested`.
+Use those methods rather than `task.status.emit()`. If the owner deletes the
+task mid-run, they do nothing, while `.emit()` would raise inside the call. Signals reach
+main-thread slots in this order: `status`/`progress` as the call emits them,
+then `succeeded(result)` or `failed("ExcType: message")`, then `done()`.
+
+```python
+task = BackgroundTask(fetch, cavity, name="fault-fetch")
+task.succeeded.connect(self.show_counts)
+task.failed.connect(self.show_error)
+task.start()
+```
+
+The thread attaches the pyepics initial CA context before the call and
+detaches after. Cancelling only sets a flag; nothing stops the thread from
+outside. In tests, pass `runner=run_inline` to run the call before `start()`
+returns, with no thread.
 
 ## Qt utilities (`utils/qt.py`)
 
 ### `Worker(QThread)`
 
-All long-running operations (EPICS sequences, data acquisition) run in a `Worker` to avoid blocking the Qt event loop. Signals:
+Older code. New code uses `BackgroundTask` above. Signals:
 
 ```python
 class Worker(QThread):

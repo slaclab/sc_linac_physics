@@ -1,8 +1,8 @@
 """Tests for Frequency Tuning Phase."""
 
 import time
-from datetime import datetime
-from unittest.mock import Mock
+from datetime import datetime, timedelta
+from unittest.mock import Mock, PropertyMock
 
 import pytest
 
@@ -11,6 +11,10 @@ from sc_linac_physics.applications.rf_commissioning.models.data_models import (
     CommissioningRecord,
     FrequencyTuningData,
     PhaseCheckpoint,
+    SSACharacterization,
+)
+from sc_linac_physics.applications.rf_commissioning.phases import (
+    cavity_setup,
 )
 from sc_linac_physics.applications.rf_commissioning.phases.frequency_tuning import (
     FrequencyTuningLimits,
@@ -25,6 +29,7 @@ from sc_linac_physics.utils.sc_linac.linac_utils import (
     CavityFaultError,
     DetuneError,
     FSCANError,
+    SSACalibrationError,
     StepperError,
     SAFE_PULSED_DRIVE_LEVEL,
     StepperTempError,
@@ -74,6 +79,12 @@ def mock_cavity(mock_stepper):
     cavity.drive_level = SAFE_PULSED_DRIVE_LEVEL
     # Cavities launch at cold landing (COLD == 1).
     cavity.tune_config_pv_obj.get.return_value = TUNE_CONFIG_COLD_VALUE
+    # What cavity_setup.calibrate_ssa reads in stage 1.
+    cavity.rack.cavities = {}
+    cavity.ssa.drive_max = 0.8
+    cavity.ssa.measured_slope = 1.0
+    cavity.ssa.max_fwd_pwr = 4000.0
+    cavity.ssa.calibration_running = False
     return cavity
 
 
@@ -545,14 +556,138 @@ def test_verify_initial_state_success(phase, mock_cavity):
     assert result.result == PhaseResult.SUCCESS
     assert result.data["initial_temp_c"] == 30.0
     assert "initial_detune_hz" in result.data
-    # The cavity was prepared for tuning (production sequence).
-    mock_cavity.turn_off.assert_called_once()
+    # The cavity was prepared for tuning (production sequence). RF goes off
+    # twice: once to calibrate the SSA, once to prepare for chirp.
+    assert mock_cavity.turn_off.call_count == 2
+    mock_cavity.ssa.calibrate.assert_called_once()
     mock_cavity.ssa.turn_on.assert_called_once()
     mock_cavity.reset_interlocks.assert_called_once()
     mock_cavity.setup_tuning.assert_called_once()
     # COLD start → no warning
     assert result.data["tune_config_warning"] is None
     assert "WARNING" not in result.message
+
+
+def test_verify_initial_state_calibrates_before_setting_up_chirp(
+    phase, mock_cavity
+):
+    _setup_phase(phase)
+    order = Mock()
+    order.attach_mock(mock_cavity.ssa.calibrate, "calibrate")
+    order.attach_mock(mock_cavity.setup_tuning, "setup_tuning")
+
+    result = phase._verify_initial_state()
+
+    assert result.result == PhaseResult.SUCCESS, result.message
+    assert [c[0] for c in order.mock_calls] == ["calibrate", "setup_tuning"]
+
+
+def test_verify_initial_state_uses_the_ssa_char_drive_max(
+    phase, mock_cavity, record
+):
+    _setup_phase(phase)
+    record.ssa_char = SSACharacterization(max_drive=0.6)
+
+    phase._verify_initial_state()
+
+    mock_cavity.ssa.calibrate.assert_called_once_with(0.6, attempt=2)
+    assert record.ssa_char.slope_new == 1.0
+
+
+def test_failed_ssa_calibration_stops_before_tuning_setup(phase, mock_cavity):
+    _setup_phase(phase)
+    mock_cavity.ssa.calibrate.side_effect = SSACalibrationError("crashed")
+
+    result = phase._verify_initial_state()
+
+    assert result.result == PhaseResult.FAILED
+    assert "crashed" in result.message
+    mock_cavity.setup_tuning.assert_not_called()
+
+
+def test_retrying_stage_1_does_not_recalibrate(phase, mock_cavity):
+    _setup_phase(phase)
+    phase.cavity.stepper_temp_pv_obj.get.side_effect = [
+        RuntimeError("PV timeout"),
+        25.0,
+    ]
+
+    assert phase._verify_initial_state().result == PhaseResult.RETRY
+    assert phase._verify_initial_state().result == PhaseResult.SUCCESS
+
+    mock_cavity.ssa.calibrate.assert_called_once()
+
+
+def test_stage_2_re_prepare_does_not_recalibrate(phase, mock_cavity):
+    _setup_phase(phase)
+    mock_cavity.is_on = False  # drifted out of tuning state after stage 1
+
+    phase._ensure_tuning_setup()
+
+    mock_cavity.setup_tuning.assert_called_once()
+    mock_cavity.ssa.calibrate.assert_not_called()
+
+
+def test_stage_1_refuses_while_ssa_calibration_running(phase, mock_cavity):
+    _setup_phase(phase)
+    mock_cavity.ssa.calibration_running = True
+
+    result = phase._verify_initial_state()
+
+    assert result.result == PhaseResult.FAILED
+    assert "running" in result.message
+    mock_cavity.turn_off.assert_not_called()
+    mock_cavity.ssa.calibrate.assert_not_called()
+
+
+def test_stage_1_retries_without_writes_when_calsts_unreadable(
+    phase, mock_cavity
+):
+    _setup_phase(phase)
+    type(mock_cavity.ssa).calibration_running = PropertyMock(
+        side_effect=RuntimeError("PV timeout")
+    )
+
+    result = phase._verify_initial_state()
+
+    assert result.result == PhaseResult.RETRY
+    mock_cavity.turn_off.assert_not_called()
+    mock_cavity.ssa.calibrate.assert_not_called()
+
+
+def _last_cal(good=True, hours_old=0.2):
+    return cavity_setup.LastSetupResult(
+        name="SSA calibration",
+        timestamp=datetime.now() - timedelta(hours=hours_old),
+        good=good,
+    )
+
+
+def test_stage_1_keeps_a_calibration_the_controller_passed(
+    phase, mock_cavity, record
+):
+    _setup_phase(phase)
+    phase.context.parameters["kept_ssa_calibration"] = _last_cal()
+
+    result = phase._verify_initial_state()
+
+    assert result.result == PhaseResult.SUCCESS, result.message
+    mock_cavity.ssa.calibrate.assert_not_called()
+    assert record.ssa_char is None
+    assert record.frequency_tuning.notes.startswith("Kept the SSA calibration")
+    mock_cavity.setup_tuning.assert_called_once()
+
+
+def test_stage_1_notes_who_skipped_an_old_calibration(phase, record):
+    _setup_phase(phase)
+    phase.context.parameters["kept_ssa_calibration"] = _last_cal(hours_old=5)
+    phase.context.parameters["ssa_calibration_skipped_by"] = "test_op"
+
+    phase._verify_initial_state()
+
+    assert record.frequency_tuning.notes.startswith(
+        "SSA calibration skipped by test_op"
+    )
 
 
 def test_verify_initial_state_warns_when_not_cold(phase, mock_cavity):
@@ -673,6 +808,30 @@ def test_probe_stepper_direction_positive_decreases_frequency(
     mock_stepper.hz_per_microstep_pv_obj.put.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "is_hl, change_hz, passes",
+    [(False, 150.0, True), (True, 150.0, False), (True, 250.0, True)],
+)
+def test_probe_floor_follows_cavity_class(
+    phase, mock_cavity, mock_stepper, is_hl, change_hz, passes
+):
+    # Defaults: 100 Hz on a standard cavity, 200 Hz on a harmonic linearizer.
+    phase.limits = FrequencyTuningLimits(probe_steps=10)
+    mock_cavity.cryomodule.is_harmonic_linearizer = is_hl
+    _setup_phase(phase)
+    mock_cavity.detune_chirp = 1000.0
+
+    def after_move(steps, *args, **kwargs):
+        if steps > 0:
+            mock_cavity.detune_chirp = 1000.0 + change_hz
+
+    mock_stepper.move.side_effect = after_move
+
+    result = phase._probe_stepper_direction()
+
+    assert (result.result != PhaseResult.FAILED) is passes
+
+
 def test_probe_stepper_direction_delta_too_small(
     phase, mock_cavity, mock_stepper
 ):
@@ -764,10 +923,42 @@ def test_tune_to_resonance_dry_run(context, fast_limits):
     assert result.data["dry_run"] is True
 
 
-def test_tune_to_resonance_delegates_to_auto_tune(
+def test_default_tolerances_match_move_to_resonance():
+    # Cavity.move_to_resonance: 500 Hz on a harmonic linearizer, else 50 Hz.
+    limits = FrequencyTuningLimits()
+    hl, standard = Mock(), Mock()
+    hl.cryomodule.is_harmonic_linearizer = True
+    standard.cryomodule.is_harmonic_linearizer = False
+    assert limits.tolerance_for(hl) == 500.0
+    assert limits.tolerance_for(standard) == 50.0
+    # A bare Mock cavity reads as standard, not as a harmonic linearizer.
+    assert limits.tolerance_for(Mock()) == 50.0
+
+
+@pytest.mark.parametrize("is_hl", [False, True])
+def test_tune_to_resonance_tolerance_follows_cavity_class(
+    phase, mock_cavity, is_hl
+):
+    mock_cavity.cryomodule.is_harmonic_linearizer = is_hl
+    phase.limits.tolerance_hz = 11.0
+    phase.limits.hl_tolerance_hz = 22.0
+    _setup_phase(phase)
+    mock_cavity.stepper_tuner.step_signed_pv_obj.get.return_value = 4000
+
+    phase._tune_to_resonance()
+
+    expected = 22.0 if is_hl else 11.0
+    assert (
+        mock_cavity.tune_to_resonance_chirp.call_args.kwargs["tolerance_hz"]
+        == expected
+    )
+
+
+def test_tune_to_resonance_delegates_to_commissioning_cavity(
     phase, mock_cavity, mock_stepper
 ):
-    # Happy path: the phase delegates the loop to Cavity._auto_tune, then
+    # Happy path: the phase delegates the loop to
+    # CommissioningCavity.tune_to_resonance_chirp, then
     # reads REG_TOTSGN for NSTEPS_COLD and sets tune_config=RESONANCE.
     _setup_phase(phase)
     mock_cavity.stepper_tuner.step_signed_pv_obj.get.return_value = 4000
@@ -775,10 +966,10 @@ def test_tune_to_resonance_delegates_to_auto_tune(
     result = phase._tune_to_resonance()
 
     assert result.result == PhaseResult.SUCCESS
-    mock_cavity._auto_tune.assert_called_once()
+    mock_cavity.tune_to_resonance_chirp.assert_called_once()
     # max_stepper_temp defaults to the plain limit, and an iteration_callback
     # is supplied for abort + live plot.
-    kwargs = mock_cavity._auto_tune.call_args.kwargs
+    kwargs = mock_cavity.tune_to_resonance_chirp.call_args.kwargs
     assert kwargs["max_stepper_temp"] == phase.limits.temp_limit_k
     assert callable(kwargs["iteration_callback"])
     # NSTEPS_COLD = negation of the accumulated signed steps.
@@ -795,7 +986,7 @@ def test_tune_to_resonance_fails_when_df_cold_not_recorded(phase, mock_cavity):
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.FAILED
     assert "record_cold_landing" in result.message
-    mock_cavity._auto_tune.assert_not_called()
+    mock_cavity.tune_to_resonance_chirp.assert_not_called()
 
 
 def test_tune_to_resonance_fails_when_df_cold_mismatched(phase, mock_cavity):
@@ -806,16 +997,16 @@ def test_tune_to_resonance_fails_when_df_cold_mismatched(phase, mock_cavity):
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.FAILED
     assert "DF_COLD does not match" in result.message
-    mock_cavity._auto_tune.assert_not_called()
+    mock_cavity.tune_to_resonance_chirp.assert_not_called()
 
 
 def test_tune_to_resonance_over_temp_fails_with_ack_flag(phase, mock_cavity):
-    # _auto_tune raises StepperTempError on an over-temp breach; the phase
+    # tune_to_resonance_chirp raises StepperTempError on an over-temp breach; the phase
     # maps it to FAILED + requires_over_temp_ack for the UI to prompt.
     _setup_phase(phase)
     phase.limits.temp_limit_k = 70.0
     phase.cavity.stepper_temp_pv_obj.get.return_value = 85.0
-    mock_cavity._auto_tune.side_effect = StepperTempError(
+    mock_cavity.tune_to_resonance_chirp.side_effect = StepperTempError(
         "stepper motor temp 85.0 K exceeds limit 70 K"
     )
 
@@ -829,7 +1020,7 @@ def test_tune_to_resonance_over_temp_fails_with_ack_flag(phase, mock_cavity):
 def test_tune_to_resonance_passes_ack_ceiling_and_records(
     phase, mock_cavity, context
 ):
-    # Operator-supplied over_temp_ack_k raises the ceiling passed to _auto_tune
+    # Operator-supplied over_temp_ack_k raises the ceiling passed to the tune
     # and is recorded (with the operator) on success.
     _setup_phase(phase)
     phase.limits.temp_limit_k = 70.0
@@ -838,28 +1029,35 @@ def test_tune_to_resonance_passes_ack_ceiling_and_records(
 
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.SUCCESS
-    assert mock_cavity._auto_tune.call_args.kwargs["max_stepper_temp"] == 90.0
+    assert (
+        mock_cavity.tune_to_resonance_chirp.call_args.kwargs["max_stepper_temp"]
+        == 90.0
+    )
     assert result.data["over_temp_acknowledged_c"] == 90.0
     assert result.data["over_temp_acknowledged_by"] == context.operator
 
 
 def test_tune_to_resonance_detune_error_fails(phase, mock_cavity):
     _setup_phase(phase)
-    mock_cavity._auto_tune.side_effect = DetuneError("motor moved too far")
+    mock_cavity.tune_to_resonance_chirp.side_effect = DetuneError(
+        "motor moved too far"
+    )
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.FAILED
 
 
 def test_tune_to_resonance_abort_fails(phase, mock_cavity):
     _setup_phase(phase)
-    mock_cavity._auto_tune.side_effect = CavityAbortError("aborted")
+    mock_cavity.tune_to_resonance_chirp.side_effect = CavityAbortError(
+        "aborted"
+    )
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.FAILED
 
 
 def test_tune_to_resonance_transient_error_retries(phase, mock_cavity):
     _setup_phase(phase)
-    mock_cavity._auto_tune.side_effect = RuntimeError("PV timeout")
+    mock_cavity.tune_to_resonance_chirp.side_effect = RuntimeError("PV timeout")
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.RETRY
 
@@ -870,7 +1068,7 @@ def test_tune_to_resonance_missing_hz_per_microstep(phase, mock_cavity):
     result = phase._tune_to_resonance()
     assert result.result == PhaseResult.FAILED
     assert "probe_stepper_direction" in result.message
-    mock_cavity._auto_tune.assert_not_called()
+    mock_cavity.tune_to_resonance_chirp.assert_not_called()
 
 
 def test_tune_to_resonance_signed_step_read_error_retries(phase, mock_cavity):
