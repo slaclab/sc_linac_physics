@@ -11,6 +11,7 @@
 - Simulation (`utils/simulation/sc_linac_physics_service.py`) reproduces the same hierarchy with caproto PVGroups and launcher groups (`setup/off/cold/park`) for offline development.
 
 ## Developer workflows that matter here
+- Push branches to `slaclab/sc_linac_physics` and open PRs from there, not from a personal fork. GitHub can only stack PRs on branches in the same repo, and an open PR can't move off a fork.
 - Use Python 3.12+; install editable with extras:
   - `pip install -e ".[dev,test]"`
 - Main quality gate is pytest with coverage settings from `pyproject.toml` (`--cov=sc_linac_physics`, html in `htmlcov/`):
@@ -22,7 +23,7 @@
 ## Project conventions (non-generic)
 - Prefer `sc_linac_physics.utils.epics.PV` over raw `epics.PV`; this wrapper enforces retry/reconnect/exception semantics and never returns `None` (`utils/epics/core.py`). Create PV objects lazily, on first property access, so nothing connects at import time.
 - Read archived data through `utils/archiver.py`, not `lcls_tools.common.data.archiver` (deprecated). Its timestamps are timezone-aware Pacific, and it reads naive inputs as Pacific.
-- Background work runs on a daemon `threading.Thread` that reports back through a `pyqtSignal`, which Qt delivers on the main thread. Never run blocking EPICS or archiver calls on the main Qt thread. Don't add new `QThread` subclasses: ones that outlived their owner crashed test workers (#307, #308). Existing `QThread` users are older code still to move (`grep -rn QThread src/`). Avoid `ThreadPoolExecutor` for calls that can hang: its workers are joined at exit, so a stuck archiver call keeps the app open.
+- Background work runs on a daemon `threading.Thread` that reports back through a `pyqtSignal`, which Qt delivers on the main thread. Use `BackgroundTask` in `utils/background.py` for this. Never run blocking EPICS or archiver calls on the main Qt thread. Don't add new `QThread` subclasses: ones that outlived their owner crashed test workers (#307, #308). Existing `QThread` users are older code still to move (`grep -rn QThread src/`). Avoid `ThreadPoolExecutor` for calls that can hang: its workers are joined at exit, so a stuck archiver call keeps the app open.
 - For one-shot large PV reads, prefer `PVBatch.get_values` (used by tuning poller) instead of creating hundreds of PV objects (`utils/epics/batch.py`, `applications/tuning/state/tune_status_poll.py`).
 - Logging convention is structured: `custom_logger(..., extra={"extra_data": {...}})` for both text and JSONL outputs (`utils/logger.py`).
 - Platform-aware filesystem paths are deliberate (`utils/platform_paths.py`): Linux defaults to `/home/physics/srf/...`, macOS to `~/...`.

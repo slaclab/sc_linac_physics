@@ -89,6 +89,9 @@ def make_rack(is_hl=False):
     # truthy Mock and would select the HE loaded-Q window. The linac name above
     # is always L0B-L3B, so this fixture is never a high-energy cavity.
     rack.cryomodule.is_high_energy = False
+    # move_to_resonance refuses a nonzero offset; a bare Mock isn't 0.
+    rack.freq_offset = 0
+    rack.freq_offset_pv = "ACCL:L1B:H100:RACKA:FREQ_OFFSET"
     return rack
 
 
@@ -112,7 +115,7 @@ def test_stepper_temp_pv_obj_lazy_and_cached(cavity):
     assert cavity._stepper_temp_pv_obj is None
     mock_pv = make_mock_pv()
     with patch(
-        "sc_linac_physics.utils.sc_linac.cavity.PV", return_value=mock_pv
+        "sc_linac_physics.utils.epics.lazy.PV", return_value=mock_pv
     ) as pv_ctor:
         first = cavity.stepper_temp_pv_obj
         second = cavity.stepper_temp_pv_obj
@@ -125,7 +128,7 @@ def test_df_cold_pv_obj_lazy_and_cached(cavity):
     assert cavity._df_cold_pv_obj is None
     mock_pv = make_mock_pv()
     with patch(
-        "sc_linac_physics.utils.sc_linac.cavity.PV", return_value=mock_pv
+        "sc_linac_physics.utils.epics.lazy.PV", return_value=mock_pv
     ) as pv_ctor:
         first = cavity.df_cold_pv_obj
         second = cavity.df_cold_pv_obj
@@ -148,7 +151,7 @@ def test_cavity_fscan_pv_obj_lazy_and_cached(cavity, prop_name, addr_attr):
     assert getattr(cavity, f"_{prop_name}") is None
     mock_pv = make_mock_pv()
     with patch(
-        "sc_linac_physics.utils.sc_linac.cavity.PV", return_value=mock_pv
+        "sc_linac_physics.utils.epics.lazy.PV", return_value=mock_pv
     ) as pv_ctor:
         first = getattr(cavity, prop_name)
         second = getattr(cavity, prop_name)
@@ -165,13 +168,13 @@ def test_start_characterization(cavity):
 
 def test_cw_data_decimation(cavity):
     val = randint(0, 256)
-    cavity._cw_data_decim_pv_obj = make_mock_pv(get_val=val)
+    cavity._cw_data_decimation_pv_obj = make_mock_pv(get_val=val)
     assert cavity.cw_data_decimation == val
 
 
 def test_pulsed_data_decimation(cavity):
     val = randint(0, 256)
-    cavity._pulsed_data_decim_pv_obj = make_mock_pv(get_val=val)
+    cavity._pulsed_data_decimation_pv_obj = make_mock_pv(get_val=val)
     assert cavity.pulsed_data_decimation == val
 
 
@@ -794,7 +797,7 @@ def test_push_go_button_creates_go_pv_lazily(cavity):
     cavity._pulse_go_pv_obj = None
     go_pv = make_mock_pv(cavity.pulse_go_pv)
     with patch(
-        "sc_linac_physics.utils.sc_linac.cavity.PV", return_value=go_pv
+        "sc_linac_physics.utils.epics.lazy.PV", return_value=go_pv
     ) as pv_cls:
         cavity.push_go_button()
     pv_cls.assert_called_once_with(cavity.pulse_go_pv)
@@ -903,11 +906,11 @@ def test_setup_rf_can_skip_calibration_and_characterization(cavity):
 
 
 def test_reset_data_decimation(cavity):
-    cavity._cw_data_decim_pv_obj = make_mock_pv()
-    cavity._pulsed_data_decim_pv_obj = make_mock_pv()
+    cavity._cw_data_decimation_pv_obj = make_mock_pv()
+    cavity._pulsed_data_decimation_pv_obj = make_mock_pv()
     cavity.reset_data_decimation()
-    cavity._cw_data_decim_pv_obj.put.assert_called_with(255)
-    cavity._pulsed_data_decim_pv_obj.put.assert_called_with(255)
+    cavity._cw_data_decimation_pv_obj.put.assert_called_with(255)
+    cavity._pulsed_data_decimation_pv_obj.put.assert_called_with(255)
 
 
 def test_setup_tuning_sela(cavity):
@@ -990,6 +993,46 @@ def test_reset_interlocks(cavity):
         cavity.reset_interlocks(attempt=INTERLOCK_RESET_ATTEMPTS)
 
     cavity._interlock_reset_pv_obj.put.assert_called_with(1, wait=False)
+
+
+def test_reset_interlocks_abort_before_the_write(cavity):
+    cavity._interlock_reset_pv_obj = make_mock_pv()
+    cavity.turn_off = MagicMock()
+    cavity.request_abort()
+
+    with pytest.raises(CavityAbortError):
+        cavity.reset_interlocks()
+
+    cavity._interlock_reset_pv_obj.put.assert_not_called()
+    cavity.turn_off.assert_called_once()
+
+
+def test_reset_interlocks_abort_during_the_wait_stops_the_retries(cavity):
+    """A faulted cavity would retry for ~48 s; an abort ends it at once."""
+    cavity._interlock_reset_pv_obj = make_mock_pv()
+    cavity._rf_permit_pv_obj = make_mock_pv(get_val=0)
+    cavity.turn_off = MagicMock()
+
+    with patch(
+        "sc_linac_physics.utils.sc_linac.cavity.time.sleep",
+        side_effect=lambda _: cavity.request_abort(),
+    ) as sleep:
+        with pytest.raises(CavityAbortError):
+            cavity.reset_interlocks()
+
+    cavity._interlock_reset_pv_obj.put.assert_called_once_with(1, wait=False)
+    assert sleep.call_count == 1
+    cavity.turn_off.assert_called_once()
+
+
+def test_reset_interlocks_waits_in_one_second_steps(cavity):
+    cavity._interlock_reset_pv_obj = make_mock_pv()
+    cavity._rf_permit_pv_obj = make_mock_pv(get_val=1)
+
+    with patch("sc_linac_physics.utils.sc_linac.cavity.time.sleep") as sleep:
+        cavity.reset_interlocks(wait=3)
+
+    assert [c.args[0] for c in sleep.call_args_list] == [1.0, 1.0, 1.0]
 
 
 def test_characterization_timestamp(cavity):
@@ -1340,3 +1383,89 @@ def test_wait_aborts_when_the_abort_arrives_as_the_run_completes(cavity):
             cavity.wait_for_characterization(poll_interval=0.01)
 
     cavity.turn_off.assert_called_once()
+
+
+def test_move_to_resonance_refuses_a_nonzero_freq_offset(cavity):
+    cavity.rack.freq_offset = -400_000
+    cavity.setup_tuning = MagicMock()
+    cavity._auto_tune = MagicMock()
+    cavity._status_msg_pv_obj = make_mock_pv()
+
+    with pytest.raises(DetuneError, match="FREQ_OFFSET is -400000 Hz"):
+        cavity.move_to_resonance()
+
+    # Refused before writing anything to the cavity.
+    cavity.setup_tuning.assert_not_called()
+    cavity._auto_tune.assert_not_called()
+
+
+def test_move_to_resonance_refuses_on_hl_too(hl_cavity):
+    hl_cavity.rack.freq_offset = 200_000
+    hl_cavity.setup_tuning = MagicMock()
+    hl_cavity._status_msg_pv_obj = make_mock_pv()
+
+    with pytest.raises(DetuneError):
+        hl_cavity.move_to_resonance()
+    hl_cavity.setup_tuning.assert_not_called()
+
+
+def test_real_detune_adds_the_rack_offset(hl_cavity):
+    hl_cavity._detune_chirp_pv_obj = make_mock_pv(get_val=-50_000)
+    hl_cavity.rack.freq_offset = -600_000
+    assert hl_cavity.real_detune == -650_000
+
+
+@pytest.mark.parametrize(
+    "delta_hz, microsteps_per_hz, estimate, expected",
+    [
+        # Without an estimator: 0.75 * delta * microsteps_per_hz.
+        (1000, 100, None, 75_000),
+        (-1000, 100, None, -75_000),
+        # With one: its magnitude, the sign of delta * microsteps_per_hz.
+        (1000, 100, 200_000, 150_000),
+        (-1000, 100, 200_000, -150_000),
+        (-1000, -100, -200_000, 150_000),
+        (0, 100, 200_000, 0),
+    ],
+)
+def test__estimate_steps(delta_hz, microsteps_per_hz, estimate, expected):
+    estimator = None if estimate is None else (lambda _: estimate)
+    assert (
+        Cavity._estimate_steps(delta_hz, microsteps_per_hz, estimator)
+        == expected
+    )
+
+
+def test__auto_tune_expected_steps_overrides_the_guard(cavity):
+    """A small expected_steps trips the guard a SCALE estimate would pass."""
+    cavity._rf_mode_pv_obj = make_mock_pv(get_val=RF_MODE_CHIRP)
+    cavity._detune_chirp_pv_obj = make_mock_pv(severity=EPICS_NO_ALARM_VAL)
+    cavity._tune_config_pv_obj = make_mock_pv(get_val=HW_MODE_ONLINE_VALUE)
+    cavity.stepper_tuner.move = MagicMock()
+    cavity.stepper_tuner.hz_per_microstep = 0.01
+    detunes = iter([1000, 0])
+
+    with pytest.raises(DetuneError, match="more steps than expected"):
+        cavity._auto_tune(
+            delta_hz_func=lambda: next(detunes), expected_steps=100
+        )
+
+
+def test__auto_tune_min_tol_factor_raises_the_floor(cavity):
+    # 10M expected steps: stepper_tol_factor alone allows ~1.08x.
+    cavity._rf_mode_pv_obj = make_mock_pv(get_val=RF_MODE_CHIRP)
+    cavity._detune_chirp_pv_obj = make_mock_pv(severity=EPICS_NO_ALARM_VAL)
+    cavity._tune_config_pv_obj = make_mock_pv(get_val=HW_MODE_ONLINE_VALUE)
+    cavity.stepper_tuner.move = MagicMock()
+    cavity.stepper_tuner.hz_per_microstep = 0.01
+    # One move of 0.75 * 160,000 Hz / 0.01 = 12M steps: 1.2x expected.
+    detunes = iter([160_000, 0])
+    kwargs = dict(expected_steps=10_000_000, min_tol_factor=1.3)
+
+    cavity._auto_tune(delta_hz_func=lambda: next(detunes), **kwargs)
+
+    detunes = iter([160_000, 0])
+    with pytest.raises(DetuneError):
+        cavity._auto_tune(
+            delta_hz_func=lambda: next(detunes), expected_steps=10_000_000
+        )
