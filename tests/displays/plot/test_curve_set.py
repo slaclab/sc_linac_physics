@@ -13,6 +13,30 @@ def test_consecutive_colors_differ():
     assert len(set(colors)) == len(colors)
 
 
+def test_first_ten_colors_are_far_apart():
+    """A decarad has 10 heads; no two of their curves look alike."""
+    colors = [nth_color(n) for n in range(10)]
+    closest = min(
+        sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+        for i, a in enumerate(colors)
+        for b in colors[i + 1 :]
+    )
+    # The golden-ratio steps alone gave 73 here (red vs. red-pink).
+    assert closest > 90
+
+
+def test_first_six_colors_unchanged():
+    """Plots with six or fewer curves keep the colors they had."""
+    assert [nth_color(n) for n in range(6)] == [
+        (242, 24, 24),
+        (24, 87, 242),
+        (151, 242, 24),
+        (242, 24, 215),
+        (24, 242, 205),
+        (242, 142, 24),
+    ]
+
+
 def test_axis_names_in_first_appearance_order():
     curve_set = CurveSet(
         curves=[
