@@ -1,4 +1,5 @@
 import json
+import math
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Dict, Optional
@@ -36,11 +37,36 @@ DEFAULT_POST_RF_HEAT = 24
 DEFAULT_JT_START_DELTA = timedelta(hours=24)
 DEFAULT_LL_BUFFER_SIZE = 10
 
-# Q0Cryomodule reads and writes through PV, which raises these instead of
-# returning None. Each worker reports them through its error signal.
+# The errors a PV read or write can raise when the PV is disconnected or
+# the read or write fails. Q0Cryomodule's PV calls raise these instead of
+# returning None, and each worker reports them through its error signal.
 PV_ERRORS = (PVConnectionError, PVGetError, PVPutError)
 
 NO_CRYO_ACCESS = "Required cryo permissions not granted - call cryo ops"
+
+
+def format_q0(measurement) -> str:
+    """The official Q0 with its sigma, the linregress Q0 beside it, and a
+    warning when the two differ by more than q0_utils.FIT_SENSITIVE_SIGMAS
+    sigma (Q0Measurement.fit_sensitive).
+
+    The official Q0 is read first, so a ValueError from it still reaches the
+    caller. If only the linregress Q0 raises (calc_q0 refuses a non-positive
+    linregress heat load), the comparison reads "n/a" and has no flag.
+    """
+    fit = "siegel" if q0_utils.USE_SIEGELSLOPES else "linregress"
+    q0 = measurement.q0
+    sigma = measurement.q0_sigma
+    sigma_text = "n/a" if math.isnan(sigma) else f"{sigma:.1e}"
+    text = f"Q0 {q0:.2e} ± {sigma_text} ({fit})"
+    try:
+        q0_linregress = measurement.q0_linregress
+    except ValueError:
+        return text + " · linregress n/a"
+    text += f" · linregress {q0_linregress:.2e}"
+    if measurement.fit_sensitive:
+        text += " ⚠ fit-sensitive"
+    return text
 
 
 class CryoParamSetupWorker(Worker):
@@ -68,26 +94,6 @@ class CryoParamSetupWorker(Worker):
             self.finished.emit(
                 "Cryo setup for new reference parameters in ~1 hour"
             )
-        except (CavityAbortError, q0_utils.Q0AbortError, *PV_ERRORS) as e:
-            self.error.emit(str(e))
-
-
-class CryoParamWorker(Worker):
-    def __init__(
-        self, cryomodule: Q0Cryomodule, start_time: datetime, end_time: datetime
-    ):
-        super().__init__()
-        self.cryomodule: Q0Cryomodule = cryomodule
-        self.start_time: datetime = start_time
-        self.end_time: datetime = end_time
-
-    def run(self) -> None:
-        try:
-            self.status.emit("Getting new reference cryo parameters")
-            self.cryomodule.getRefValveParams(
-                start_time=self.start_time, end_time=self.end_time
-            )
-            self.finished.emit("New reference cryo params loaded")
         except (CavityAbortError, q0_utils.Q0AbortError, *PV_ERRORS) as e:
             self.error.emit(str(e))
 
@@ -124,10 +130,16 @@ class Q0Worker(RFWorker):
                 ll_drop=self.ll_drop,
             )
             self.finished.emit(
-                f"Recorded Q0: {self.cryomodule.q0_measurement.q0:.2e}"
+                f"Recorded {format_q0(self.cryomodule.q0_measurement)}"
             )
+        # calc_q0 raises ValueError for a non-positive RF heat load or
+        # amplitude. Reaching the error signal is what shows the popup and
+        # runs cm.shut_off() (q0_gui.py connects both to it). DataError is
+        # a fit window set on the measurement or its calibration.
         except (
             TypeError,
+            ValueError,
+            q0_utils.DataError,
             CavityAbortError,
             q0_utils.Q0AbortError,
             *PV_ERRORS,
@@ -308,8 +320,8 @@ class Q0Options(QObject):
         self.cryomodule.load_q0_measurement(time_stamp=timestamp)
         self.q0_loaded_signal.emit(
             f"Loaded q0 measurement for"
-            f" CM{self.cryomodule.name} from {timestamp}"
-            f" with q0 {self.cryomodule.q0_measurement.q0:.2e}"
+            f" CM{self.cryomodule.name} from {timestamp}:"
+            f" {format_q0(self.cryomodule.q0_measurement)}"
         )
 
 

@@ -35,19 +35,31 @@ Endpoints: https://epicsarchiver.readthedocs.io/en/stable/user/userguide.html
 old; where it is silent, this follows what the LCLS archiver did when tested.
 """
 
+import logging
 import math
 import queue
 import threading
+import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from time import sleep
-from typing import Callable, Dict, Iterable, List, Optional, TypeVar, Union
+from typing import (
+    Callable,
+    Dict,
+    Iterable,
+    Iterator,
+    List,
+    Optional,
+    TypeVar,
+    Union,
+)
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
 
 from sc_linac_physics.utils.epics.config import EPICS_INVALID_VAL
+from sc_linac_physics.utils.logger import BASE_LOG_DIR, custom_logger
 
 ARCHIVER_BASE_URL = "http://lcls-archapp.slac.stanford.edu"
 ARCHIVER_URL = f"{ARCHIVER_BASE_URL}/retrieval/data"
@@ -64,14 +76,17 @@ MAX_WORKERS = 8
 RANGE_TIMEOUT = 75.0
 AT_TIME_TIMEOUT = 75.0
 
-# Cold value-at-time lookups took up to 4 attempts (502, 502, then 200), each
-# about 60 s. So one lookup can block for about 4 minutes before it fails.
+# A value-at-time lookup the archiver had not cached took up to 4 attempts in
+# testing: the proxy cut off the first ones at 60 s (HTTP 502, a gateway
+# error) before one succeeded. So one lookup can block for about 4 minutes
+# before it fails.
 MAX_RETRIES = 4
 RETRY_DELAY = 0.5
 
-# Only gateway errors are retried: the proxy's 502 at 60 s above, and 503/504
-# from it or the archiver. Other 5xx, like a 500, fail the same way each time,
-# so retrying them only turned one failure into about 5 minutes of waiting.
+# Retry only gateway errors, where the proxy or archiver was busy or cut the
+# request off. Those are HTTP 502 (the proxy's 60 s cutoff above), 503 and
+# 504. Other server errors, such as 500, fail the same way every time. Retrying
+# them only turned one failure into about 5 minutes of waiting.
 RETRY_STATUS = frozenset({502, 503, 504})
 
 # A proxy cuts every request off at 60 s, and a long window holds more samples
@@ -115,6 +130,36 @@ COUNT_WINDOW = timedelta(days=31)
 MIN_SPLIT = timedelta(minutes=1)
 
 LOCAL_TZ = ZoneInfo("America/Los_Angeles")
+
+# The archiver client's logger. At INFO it writes one line per PV fetched,
+# per month cached and per value-at-time lookup. WARNING adds retries and
+# failed cache writes; DEBUG adds every request and cache hit. It is created
+# on first use, as utils/epics/logger.py does, so importing this module opens
+# no log files.
+_logger: Optional[logging.Logger] = None
+# Fetch workers can ask for the logger at the same moment, and
+# custom_logger's check-then-add isn't locked: two first calls would each
+# add handlers, and every line would print twice.
+_logger_lock = threading.Lock()
+
+
+def get_logger() -> logging.Logger:
+    """The archiver client's logger: console, and logfiles/archiver/."""
+    global _logger
+    with _logger_lock:
+        if _logger is None:
+            # Handlers pass DEBUG; the logger's own level picks what shows,
+            # so get_logger().setLevel(logging.DEBUG) is enough to see more.
+            logger = custom_logger(
+                "sc_linac_physics.utils.archiver",
+                log_dir=BASE_LOG_DIR / "archiver",
+                log_filename="archiver",
+                level=logging.DEBUG,
+            )
+            logger.setLevel(logging.INFO)
+            _logger = logger
+    return _logger
+
 
 COLUMNS = ["timestamp", "value", "severity", "status", "valid"]
 
@@ -173,24 +218,19 @@ def get_values_over_time_range(
 
     Raises PVNotArchivedError, naming every unknown PV, once all requests have
     finished. Timeouts, connection errors and HTTP 502/503/504 are retried,
-    then raised. Any other error, including a 200 whose body isn't the
-    expected JSON, raises ArchiverError naming the PV.
+    then raised. Any other error raises ArchiverError naming the PV. That
+    includes a reply that reports success but isn't the expected JSON.
     """
     pvs = list(pvs)
-    # Chunk in UTC: adding a timedelta to a Pacific time is wall-clock
-    # arithmetic, which skips or repeats an hour across a DST change.
-    start = _aware(start).astimezone(timezone.utc)
-    end = _aware(end).astimezone(timezone.utc)
 
     def fetch(pv: str) -> Optional[pd.DataFrame]:
         try:
-            return _fetch_range(pv, start, end, timeout)
-        except ArchiverError as e:
-            # Every range request has the same URL; name the PV that failed.
-            raise type(e)(f"{pv}: {e}") from e
-        except (KeyError, IndexError, TypeError) as e:
-            # A 200 whose JSON isn't the shape planning and fetching read.
-            raise ArchiverError(f"{pv}: unexpected response: {e!r}") from e
+            frames = list(iter_range_chunks(pv, start, end, timeout))
+        except PVNotArchivedError:
+            return None
+        # An empty frame's columns are object dtype; mixing one in would turn
+        # the timestamps into objects too, so chunks are never empty.
+        return pd.concat(frames, ignore_index=True) if frames else _to_frame([])
 
     frames = dict(zip(pvs, _map_in_daemon_threads(fetch, pvs, max_workers)))
 
@@ -200,10 +240,18 @@ def get_values_over_time_range(
     return frames
 
 
-def _fetch_range(
-    pv: str, start: datetime, end: datetime, timeout: float
-) -> Optional[pd.DataFrame]:
-    """Fetch one PV between start and end in chunks; None if not archived.
+def iter_range_chunks(
+    pv: str, start: datetime, end: datetime, timeout: float = RANGE_TIMEOUT
+) -> Iterator[pd.DataFrame]:
+    """Yield one PV's samples between start and end, a chunk at a time.
+
+    Chunks come in time order, none empty, with no sample twice. Joined with
+    pd.concat they equal get_values_over_time_range's frame for the PV. Use
+    this to process or store a long window without holding all of it.
+    Naive datetimes are read as America/Los_Angeles.
+
+    Raises PVNotArchivedError if the archiver does not know the PV, before
+    the first chunk or partway through. Other errors name the PV.
 
     A window can start with the last sample before "from", and a sample
     exactly on a boundary came back in both windows around it (checked on
@@ -216,27 +264,52 @@ def _fetch_range(
     until the end peaked at 3.7 GB for a 156 MB result (60 days, 4.7 M
     samples, measured 2026-10-12).
     """
+    # Chunk in UTC: adding a timedelta to a Pacific time is wall-clock
+    # arithmetic, which skips or repeats an hour across a DST change.
+    start = _aware(start).astimezone(timezone.utc)
+    end = _aware(end).astimezone(timezone.utc)
+    try:
+        yield from _iter_chunks(pv, start, end, timeout)
+    except PVNotArchivedError:
+        raise
+    except ArchiverError as e:
+        # Every range request has the same URL; name the PV that failed.
+        raise type(e)(f"{pv}: {e}") from e
+    except (KeyError, IndexError, TypeError) as e:
+        # The reply reported success, but its JSON is missing fields that
+        # splitting the window into chunks, or reading them, depends on.
+        raise ArchiverError(f"{pv}: unexpected response: {e!r}") from e
+
+
+def _iter_chunks(
+    pv: str, start: datetime, end: datetime, timeout: float
+) -> Iterator[pd.DataFrame]:
+    began = time.monotonic()
     bounds = _plan_chunks(pv, start, end, timeout)
     if bounds is None:
-        return None
-    frames: List[pd.DataFrame] = []
+        raise PVNotArchivedError([pv])
     last: Optional[tuple] = None
+    samples = 0
     for chunk_start, chunk_end in zip(bounds, bounds[1:]):
         payload = _get_json(pv, chunk_start, chunk_end, timeout)
         if payload is None:
-            return None
+            raise PVNotArchivedError([pv])
         chunk = payload[0]["data"] if payload else []
         if last is not None:
             chunk = [datum for datum in chunk if _key(datum) > last]
         if chunk:
             last = _key(chunk[-1])
-            frames.append(_to_frame(chunk))
+            samples += len(chunk)
+            yield _to_frame(chunk)
         del payload, chunk
-    # An empty frame's columns are object dtype; mixing one in would turn
-    # the timestamps into objects too.
-    if not frames:
-        return _to_frame([])
-    return pd.concat(frames, ignore_index=True)
+    get_logger().info(
+        "%s %s: %d samples in %d chunk(s), %.1f s",
+        pv,
+        _span(start, end),
+        samples,
+        len(bounds) - 1,
+        time.monotonic() - began,
+    )
 
 
 def _plan_chunks(
@@ -351,13 +424,32 @@ def _group_bins(
 def _get_json(
     pv: str, start: datetime, end: datetime, timeout: float
 ) -> Optional[list]:
+    began = time.monotonic()
     response = _request(
         "GET",
         f"{ARCHIVER_URL}/getData.json",
         timeout,
         params={"pv": pv, "from": _to_utc_iso(start), "to": _to_utc_iso(end)},
     )
-    return None if response is None else _json(response, "getData.json")
+    if response is None:
+        get_logger().debug("GET %s %s: not archived", pv, _span(start, end))
+        return None
+    get_logger().debug(
+        "GET %s %s: %.1f MB in %.2f s",
+        pv,
+        _span(start, end),
+        len(response.content) / 1e6,
+        time.monotonic() - began,
+    )
+    return _json(response, "getData.json")
+
+
+def _span(start: datetime, end: datetime) -> str:
+    """start..end in Pacific time, for log lines."""
+    fmt = "%Y-%m-%d %H:%M"
+    return (
+        f"{start.astimezone(LOCAL_TZ):{fmt}}..{end.astimezone(LOCAL_TZ):{fmt}}"
+    )
 
 
 def _bin_start(secs: float) -> int:
@@ -517,7 +609,19 @@ def get_series(
     directly. Samples with INVALID severity are dropped. Keyword arguments go
     to get_values_over_time_range.
     """
-    frames = get_values_over_time_range(pvs, start, end, **kwargs)
+    return series_from_frames(
+        get_values_over_time_range(pvs, start, end, **kwargs)
+    )
+
+
+def series_from_frames(
+    frames: Dict[str, pd.DataFrame],
+) -> Dict[str, pd.Series]:
+    """Turn DataFrames into the Series that get_series returns.
+
+    Takes frames such as ArchiverStore.read_windows returns, and keeps each
+    PV's valid samples as a Series indexed by timestamp.
+    """
     return {
         pv: pd.Series(
             frame.loc[frame["valid"], "value"].to_numpy(),
@@ -559,6 +663,7 @@ def get_values_at_time(
     pvs = list(pvs)
     if not pvs:
         return {}
+    began = time.monotonic()
     response = _request(
         "POST",
         f"{ARCHIVER_URL}/getDataAtTime",
@@ -567,12 +672,21 @@ def get_values_at_time(
         json=pvs,  # the Save/Restore API takes a JSON list of names
     )
     if response is None:  # 404: none of the PVs are known
+        get_logger().info("value at %s: none of %d PVs known", at, len(pvs))
         return {}
     payload = _json(response, "getDataAtTime")
     try:
-        return {pv: _to_sample(datum) for pv, datum in payload.items()}
+        samples = {pv: _to_sample(d) for pv, d in payload.items()}
     except (AttributeError, KeyError, TypeError) as e:
         raise ArchiverError(f"getDataAtTime: unexpected response: {e!r}") from e
+    get_logger().info(
+        "value at %s: %d of %d PVs, %.1f s",
+        at,
+        len(samples),
+        len(pvs),
+        time.monotonic() - began,
+    )
+    return samples
 
 
 def _map_in_daemon_threads(
@@ -662,6 +776,12 @@ def _request(
                 raise error
             last_error = error
         if attempt < MAX_RETRIES:
+            get_logger().warning(
+                "attempt %d of %d failed (%s); retrying",
+                attempt,
+                MAX_RETRIES,
+                last_error,
+            )
             sleep(RETRY_DELAY * attempt)
     raise last_error
 
