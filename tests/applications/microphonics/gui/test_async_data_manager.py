@@ -400,22 +400,21 @@ class TestErrorHandling:
 
         assert async_manager.job_running is False
 
-    def test_handle_worker_error_emits_signals(self, async_manager, qtbot):
-        """Test that worker error emits both acquisition and job error"""
+    def test_handle_worker_error_emits_job_error_only(
+        self, async_manager, qtbot
+    ):
+        """Worker error emits jobError and not acquisitionError"""
         async_manager.job_running = True
         async_manager.job_chassis_ids = {"chassis_1"}
 
-        with qtbot.waitSignal(
-            async_manager.acquisitionError, timeout=1000
-        ) as blocker1:
+        with qtbot.assertNotEmitted(async_manager.acquisitionError):
             with qtbot.waitSignal(
                 async_manager.jobError, timeout=1000
-            ) as blocker2:
+            ) as blocker:
                 async_manager._handle_worker_error("chassis_1", "Test error")
 
-        assert blocker1.args == ["chassis_1", "Test error"]
-        assert "chassis_1" in blocker2.args[0]
-        assert "Test error" in blocker2.args[0]
+        assert "chassis_1" in blocker.args[0]
+        assert "Test error" in blocker.args[0]
 
     def test_handle_worker_error_stops_other_workers(self, async_manager):
         """Test that error in one worker stops all workers"""
