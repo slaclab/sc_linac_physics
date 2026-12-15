@@ -2,6 +2,37 @@
 
 <!-- version list -->
 
+## v9.72.0 (2026-12-15)
+
+### Bug Fixes
+
+- **archiver**: Let get_logger reach DEBUG, make it once, and count disk reads truly
+  ([#511](https://github.com/slaclab/sc_linac_physics/pull/511),
+  [`2e8fb0a`](https://github.com/slaclab/sc_linac_physics/commit/2e8fb0a501a5d419866a8e43cd423792b2703a89))
+
+### Documentation
+
+- Say what these comments mean in plain words
+  ([#511](https://github.com/slaclab/sc_linac_physics/pull/511),
+  [`2e8fb0a`](https://github.com/slaclab/sc_linac_physics/commit/2e8fb0a501a5d419866a8e43cd423792b2703a89))
+
+### Features
+
+- **archiver**: Log fetches, retries and cache use
+  ([#511](https://github.com/slaclab/sc_linac_physics/pull/511),
+  [`2e8fb0a`](https://github.com/slaclab/sc_linac_physics/commit/2e8fb0a501a5d419866a8e43cd423792b2703a89))
+
+- **fault-count**: Show which month is loading and from where
+  ([#512](https://github.com/slaclab/sc_linac_physics/pull/512),
+  [`4a727ed`](https://github.com/slaclab/sc_linac_physics/commit/4a727edc321ec320eed8b772c497571df5cec631))
+
+### Performance Improvements
+
+- **cavity-display**: Read fault history through ArchiverStore
+  ([#510](https://github.com/slaclab/sc_linac_physics/pull/510),
+  [`f7a0f75`](https://github.com/slaclab/sc_linac_physics/commit/f7a0f7578b7f989e81faae6a9b5767314608c4fb))
+
+
 ## v9.71.0 (2026-12-14)
 
 ### Bug Fixes
