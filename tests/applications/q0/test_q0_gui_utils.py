@@ -2,12 +2,14 @@ import json
 import os
 import tempfile
 from datetime import datetime, timedelta
-from unittest.mock import Mock, patch, mock_open
+from unittest.mock import Mock, patch, mock_open, PropertyMock
 
 import pytest
 
 # Import the classes to test
+from sc_linac_physics.applications.q0 import q0_utils
 from sc_linac_physics.applications.q0.q0_gui_utils import (
+    format_q0,
     CryoParamSetupWorker,
     Q0Worker,
     Q0SetupWorker,
@@ -33,6 +35,9 @@ def mock_cryomodule():
     # Mock Q0 measurement
     mock_q0_measurement = Mock()
     mock_q0_measurement.q0 = 1.2e10
+    mock_q0_measurement.q0_sigma = 3e8
+    mock_q0_measurement.q0_linregress = 1.25e10
+    mock_q0_measurement.fit_sensitive = False
     mock_cm.q0_measurement = mock_q0_measurement
 
     # Mock calibration
@@ -57,11 +62,9 @@ def mock_cavity():
 class TestCryoParamSetupWorker:
     """Test CryoParamSetupWorker functionality"""
 
-    @patch("sc_linac_physics.applications.q0.q0_gui_utils.caget")
-    @patch("sc_linac_physics.applications.q0.q0_gui_utils.caput")
-    def test_successful_setup(self, mock_caput, mock_caget, mock_cryomodule):
+    def test_successful_setup(self, mock_cryomodule):
         # Arrange
-        mock_caget.return_value = 1  # Assuming CRYO_ACCESS_VALUE is 1
+        mock_cryomodule.cryo_access_granted = True
         with patch(
             "sc_linac_physics.applications.q0.q0_utils.CRYO_ACCESS_VALUE", 1
         ):
@@ -86,14 +89,11 @@ class TestCryoParamSetupWorker:
             )
             assert mock_cryomodule.heater_power == 50
             assert mock_cryomodule.jt_position == 40
-            mock_caput.assert_called_with(
-                mock_cryomodule.jt_auto_select_pv, 1, wait=True
-            )
+            mock_cryomodule.select_jt_auto.assert_called_once_with()
 
-    @patch("sc_linac_physics.applications.q0.q0_gui_utils.caget")
-    def test_insufficient_permissions(self, mock_caget, mock_cryomodule):
+    def test_insufficient_permissions(self, mock_cryomodule):
         # Arrange
-        mock_caget.return_value = 0  # No access
+        mock_cryomodule.cryo_access_granted = False
         with patch(
             "sc_linac_physics.applications.q0.q0_utils.CRYO_ACCESS_VALUE", 1
         ):
@@ -112,10 +112,9 @@ class TestCryoParamSetupWorker:
 class TestQ0Worker:
     """Test Q0Worker functionality"""
 
-    @patch("sc_linac_physics.applications.q0.q0_gui_utils.caget")
-    def test_successful_q0_measurement(self, mock_caget, mock_cryomodule):
+    def test_successful_q0_measurement(self, mock_cryomodule):
         # Arrange
-        mock_caget.return_value = 1
+        mock_cryomodule.cryo_access_granted = True
         with patch(
             "sc_linac_physics.applications.q0.q0_utils.CRYO_ACCESS_VALUE", 1
         ):
@@ -149,17 +148,14 @@ class TestQ0Worker:
             worker.status.emit.assert_called_with("Taking new Q0 Measurement")
             mock_cryomodule.takeNewQ0Measurement.assert_called_once()
             worker.finished.emit.assert_called_with(
-                f"Recorded Q0: {mock_cryomodule.q0_measurement.q0:.2e}"
+                "Recorded Q0 1.20e+10 ± 3.0e+08 (siegel) · linregress 1.25e+10"
             )
 
-    @patch("sc_linac_physics.applications.q0.q0_gui_utils.caget")
-    def test_q0_measurement_with_cavity_abort(
-        self, mock_caget, mock_cryomodule
-    ):
+    def test_q0_measurement_with_cavity_abort(self, mock_cryomodule):
         # Arrange
         from sc_linac_physics.utils.sc_linac.linac_utils import CavityAbortError
 
-        mock_caget.return_value = 1
+        mock_cryomodule.cryo_access_granted = True
         mock_cryomodule.takeNewQ0Measurement.side_effect = CavityAbortError(
             "Cavity aborted"
         )
@@ -183,6 +179,68 @@ class TestQ0Worker:
 
             # Assert
             worker.error.emit.assert_called_with("Cavity aborted")
+
+    def _make_worker(self, mock_cryomodule):
+        worker = Q0Worker(
+            mock_cryomodule,
+            jt_search_start=datetime.now(),
+            jt_search_end=datetime.now() + timedelta(hours=1),
+            desired_ll=95.0,
+            ll_drop=4.0,
+            desired_amplitudes=[16.5] * 8,
+        )
+        worker.status = Mock()
+        worker.error = Mock()
+        worker.finished = Mock()
+        return worker
+
+    def test_value_error_from_measurement_emits_error(self, mock_cryomodule):
+        # calc_q0 raises ValueError on a non-positive RF heat load. It must
+        # reach the error signal, which the GUI wires to a popup and
+        # shut_off; otherwise the thread ends silently.
+        mock_cryomodule.cryo_access_granted = True
+        mock_cryomodule.takeNewQ0Measurement.side_effect = ValueError(
+            "RF heat load must be positive"
+        )
+        worker = self._make_worker(mock_cryomodule)
+
+        worker.run()
+
+        worker.error.emit.assert_called_once_with(
+            "RF heat load must be positive"
+        )
+        worker.finished.emit.assert_not_called()
+
+    def test_data_error_from_measurement_emits_error(self, mock_cryomodule):
+        # A fit window refused by takeNewQ0Measurement must reach the error
+        # signal too, not end the thread silently.
+        mock_cryomodule.cryo_access_granted = True
+        mock_cryomodule.takeNewQ0Measurement.side_effect = q0_utils.DataError(
+            "Clear the fit windows before saving"
+        )
+        worker = self._make_worker(mock_cryomodule)
+
+        worker.run()
+
+        worker.error.emit.assert_called_once_with(
+            "Clear the fit windows before saving"
+        )
+        worker.finished.emit.assert_not_called()
+
+    def test_value_error_from_q0_in_finished_message_emits_error(
+        self, mock_cryomodule
+    ):
+        # The finished message reads q0_measurement.q0, which calls calc_q0.
+        mock_cryomodule.cryo_access_granted = True
+        type(mock_cryomodule.q0_measurement).q0 = PropertyMock(
+            side_effect=ValueError("Amplitude must be positive")
+        )
+        worker = self._make_worker(mock_cryomodule)
+
+        worker.run()
+
+        worker.error.emit.assert_called_once_with("Amplitude must be positive")
+        worker.finished.emit.assert_not_called()
 
 
 class TestCavityRampWorker:
@@ -225,10 +283,9 @@ class TestCavityRampWorker:
 class TestCalibrationWorker:
     """Test CalibrationWorker functionality"""
 
-    @patch("sc_linac_physics.applications.q0.q0_gui_utils.caget")
-    def test_successful_calibration(self, mock_caget, mock_cryomodule):
+    def test_successful_calibration(self, mock_cryomodule):
         # Arrange
-        mock_caget.return_value = 1
+        mock_cryomodule.cryo_access_granted = True
         with patch(
             "sc_linac_physics.applications.q0.q0_utils.CRYO_ACCESS_VALUE", 1
         ):
@@ -445,14 +502,10 @@ class TestIntegration:
 
     def test_complete_q0_workflow(self, mock_cryomodule):
         """Test a complete Q0 measurement workflow"""
+        mock_cryomodule.cryo_access_granted = True
 
         with (
             patch("time.sleep"),
-            patch(
-                "sc_linac_physics.applications.q0.q0_gui_utils.caget",
-                return_value=1,
-            ),
-            patch("sc_linac_physics.applications.q0.q0_gui_utils.caput"),
             patch(
                 "sc_linac_physics.applications.q0.q0_utils.CRYO_ACCESS_VALUE", 1
             ),
@@ -535,12 +588,9 @@ class TestPerformance:
         worker.error = Mock()
         worker.finished = Mock()
 
+        mock_cryomodule.cryo_access_granted = False  # No permissions
         start_time = time.time()
-        with patch(
-            "sc_linac_physics.applications.q0.q0_gui_utils.caget",
-            return_value=0,
-        ):  # No permissions
-            worker.run()
+        worker.run()
         end_time = time.time()
 
         # Should complete quickly when permissions denied
@@ -584,3 +634,99 @@ def sample_calibration_data():
 if __name__ == "__main__":
     # Run tests with pytest
     pytest.main([__file__, "-v"])
+
+
+class TestPVErrorsReachTheErrorSignal:
+    """Q0Cryomodule raises PV errors now; workers must report, not crash."""
+
+    @pytest.mark.parametrize(
+        "worker_cls",
+        [
+            "CryoParamSetupWorker",
+            "Q0Worker",
+            "Q0SetupWorker",
+            "CalibrationWorker",
+        ],
+    )
+    def test_unreadable_cryo_access_is_reported(
+        self, worker_cls, mock_cryomodule
+    ):
+        from sc_linac_physics.applications.q0 import q0_gui_utils
+        from sc_linac_physics.utils.epics import PVConnectionError
+
+        type(mock_cryomodule).cryo_access_granted = PropertyMock(
+            side_effect=PVConnectionError("CAS_ACCESS down")
+        )
+        cls = getattr(q0_gui_utils, worker_cls)
+        if worker_cls == "CryoParamSetupWorker":
+            worker = cls(mock_cryomodule)
+        elif worker_cls == "CalibrationWorker":
+            worker = cls(mock_cryomodule, None, None, 90, 5, 4, 40, 112)
+        else:
+            worker = cls(mock_cryomodule, None, None, 90, 4, {1: 16.0})
+        worker.status = Mock()
+        worker.error = Mock()
+        worker.finished = Mock()
+
+        worker.run()
+
+        worker.error.emit.assert_called_once_with("CAS_ACCESS down")
+        worker.finished.emit.assert_not_called()
+
+    def test_failed_jt_write_is_reported(self, mock_cryomodule):
+        from sc_linac_physics.utils.epics import PVPutError
+
+        mock_cryomodule.cryo_access_granted = True
+        mock_cryomodule.select_jt_auto.side_effect = PVPutError("JT AUTO")
+        worker = CryoParamSetupWorker(mock_cryomodule)
+        worker.status = Mock()
+        worker.error = Mock()
+        worker.finished = Mock()
+
+        worker.run()
+
+        worker.error.emit.assert_called_once_with("JT AUTO")
+        worker.finished.emit.assert_not_called()
+
+
+class TestFormatQ0:
+    def test_quiet_when_fits_agree(self):
+        m = Mock(q0=1.2e10, q0_sigma=3e8, q0_linregress=1.25e10)
+        m.fit_sensitive = False
+        assert format_q0(m) == (
+            "Q0 1.20e+10 ± 3.0e+08 (siegel) · linregress 1.25e+10"
+        )
+
+    def test_warns_when_fit_sensitive(self):
+        m = Mock(q0=1.2e10, q0_sigma=3e8, q0_linregress=1.31e10)
+        m.fit_sensitive = True
+        assert format_q0(m).endswith("linregress 1.31e+10 ⚠ fit-sensitive")
+
+    def test_bad_linregress_q0_reads_n_a(self):
+        # Copilot review on #487: an outlier can give a non-positive
+        # linregress heat load while the official Q0 is fine.
+        m = Mock(q0=1.2e10, q0_sigma=3e8)
+        type(m).q0_linregress = PropertyMock(
+            side_effect=ValueError("RF heat load must be positive")
+        )
+        type(m).fit_sensitive = PropertyMock(
+            side_effect=AssertionError("must not be read")
+        )
+        assert format_q0(m) == (
+            "Q0 1.20e+10 ± 3.0e+08 (siegel) · linregress n/a"
+        )
+
+    def test_bad_official_q0_still_raises(self):
+        m = Mock(q0_sigma=3e8, q0_linregress=1.2e10)
+        type(m).q0 = PropertyMock(
+            side_effect=ValueError("RF heat load must be positive")
+        )
+        with pytest.raises(ValueError):
+            format_q0(m)
+
+    def test_no_sigma_for_two_sample_fit(self):
+        m = Mock(q0=1.2e10, q0_sigma=float("nan"), q0_linregress=1.31e10)
+        m.fit_sensitive = False
+        assert format_q0(m) == (
+            "Q0 1.20e+10 ± n/a (siegel) · linregress 1.31e+10"
+        )

@@ -5,7 +5,6 @@ from time import sleep
 from typing import Dict, Optional
 
 import numpy as np
-from epics import caget, caput, camonitor, camonitor_clear
 from numpy import linspace, sign, floor
 
 from sc_linac_physics.applications.q0 import q0_utils
@@ -13,6 +12,7 @@ from sc_linac_physics.applications.q0.calibration import Calibration
 from sc_linac_physics.applications.q0.q0_utils import round_for_printing
 from sc_linac_physics.applications.q0.rf_measurement import Q0Measurement
 from sc_linac_physics.applications.q0.rf_run import RFRun
+from sc_linac_physics.utils.epics import PV
 from sc_linac_physics.utils.sc_linac.cryomodule import Cryomodule
 
 
@@ -38,6 +38,12 @@ class Q0Cryomodule(Cryomodule):
         self.heater_mode_pv: str = self.make_heater_pv("MODE")
 
         self.cryo_access_pv: str = f"CRYO:{self.cryo_name}:0:CAS_ACCESS"
+
+        # PV objects by name. _pv creates each the first time it's used.
+        # _monitor stores each monitor's callback index here, which is
+        # needed to remove the callback later.
+        self._pvs: Dict[str, PV] = {}
+        self._monitor_indices: Dict[str, int] = {}
 
         self.q0_measurements: Dict[str, Q0Measurement] = {}
         self.calibrations: Dict[str, Calibration] = {}
@@ -70,12 +76,18 @@ class Q0Cryomodule(Cryomodule):
 
         self.abort_flag: bool = False
 
+        # SP_RQST as read at the start of the last calibration or Q0 run.
+        # restore_cryo puts it back. None until a run has started.
+        self._starting_ds_level_setpoint: Optional[float] = None
+
     def check_abort(self):
         if self.abort_flag:
             self.abort_flag = False
-            self.restore_cryo()
+            # Flag the cavities before restoring cryo. If restore_cryo raises,
+            # the cavities still see the abort.
             for cavity in self.cavities.values():
                 cavity.abort_flag = True
+            self.restore_cryo()
             raise q0_utils.Q0AbortError(f"Abort requested for {self}")
 
     @property
@@ -99,6 +111,43 @@ class Q0Cryomodule(Cryomodule):
         self._ll_buffer_size = value
         self.clear_ll_buffer()
 
+    def _pv(self, pv_name: str) -> PV:
+        """One PV object per name, created on first use.
+
+        Replaces pyepics caget/caput: a failed read or write now raises
+        PVGetError/PVPutError/PVConnectionError instead of returning None.
+        """
+        pv = self._pvs.get(pv_name)
+        if pv is None:
+            pv = self._pvs[pv_name] = PV(pv_name)
+        return pv
+
+    def _monitor(self, pv_name: str, callback) -> None:
+        """Call callback on each update, as camonitor(pv_name, callback=...).
+
+        Like camonitor, one monitor per PV: a second call replaces the
+        callback.
+        """
+        self._clear_monitor(pv_name)
+        self._monitor_indices[pv_name] = self._pv(pv_name).add_callback(
+            callback
+        )
+
+    def _clear_monitor(self, pv_name: str) -> None:
+        """Stop the monitor _monitor set, as camonitor_clear(pv_name)."""
+        index = self._monitor_indices.pop(pv_name, None)
+        if index is not None:
+            self._pv(pv_name).remove_callback(index)
+
+    def select_jt_auto(self) -> None:
+        """Put the JT valve in auto (JT AUTO=1, wait for completion)."""
+        self._pv(self.jt_auto_select_pv).put(1, wait=True)
+
+    @property
+    def cryo_access_granted(self) -> bool:
+        """CAS_ACCESS reads CRYO_ACCESS_VALUE. Raises if it can't be read."""
+        return self._pv(self.cryo_access_pv).get() == q0_utils.CRYO_ACCESS_VALUE
+
     def clear_ll_buffer(self):
         self.ll_buffer = np.empty(self.ll_buffer_size)
         self.ll_buffer[:] = np.nan
@@ -116,7 +165,7 @@ class Q0Cryomodule(Cryomodule):
         # for signal noise
         avg_ll = np.nanmean(self.ll_buffer)
         if np.isnan(avg_ll):
-            return caget(self.ds_level_pv)
+            return self._pv(self.ds_level_pv).get()
         else:
             return avg_ll
 
@@ -134,28 +183,73 @@ class Q0Cryomodule(Cryomodule):
 
         return self._calib_idx_file
 
+    def _attempt_each(self, steps) -> None:
+        """Run each step in steps, a list of (description, callable) pairs.
+
+        A step that raises doesn't stop the later ones. Once all have run,
+        the first failure is raised. Cleanup uses this because the old caput
+        calls failed silently, so the steps after a failed write still ran.
+        """
+        first_error = None
+        for description, step in steps:
+            try:
+                step()
+            except Exception as e:
+                print(f"{self}: {description} failed: {e}")
+                if first_error is None:
+                    first_error = e
+        if first_error is not None:
+            raise first_error
+
+    def _select_heater_sequencer(self) -> None:
+        """Hand the heaters back to the sequencer (SEQUENCER=1, waited)."""
+        self._pv(self.heater_sequencer_pv).put(1, wait=True)
+
+    def _restore_ds_level_setpoint(self) -> None:
+        """Put the saved starting value back to SP_RQST, if one was saved."""
+        if self._starting_ds_level_setpoint is None:
+            print(
+                f"{self}: no starting liquid level setpoint saved,"
+                " leaving SP_RQST as is"
+            )
+            return
+        self.ds_liquid_level = self._starting_ds_level_setpoint
+
     def shut_off(self):
-        print("Restoring cryo")
-        caput(self.heater_sequencer_pv, 1, wait=True)
-        caput(self.jt_auto_select_pv, 1, wait=True)
-        print("Turning cavities and SSAs off")
+        """Restore cryo, then turn every cavity off. SSAs are left on.
+
+        Order: heater SEQUENCER, JT AUTO, SP_RQST back to its starting
+        value, then each cavity off. Each step is attempted even if an
+        earlier one fails.
+        """
+        print("Restoring cryo, turning cavities off")
+        steps = [
+            ("heater SEQUENCER", self._select_heater_sequencer),
+            ("JT AUTO", self.select_jt_auto),
+            (
+                f"ds_liquid_level = {self._starting_ds_level_setpoint}",
+                self._restore_ds_level_setpoint,
+            ),
+        ]
         for cavity in self.cavities.values():
-            cavity.turn_off()
-            cavity.ssa.turn_off()
+            steps.append((f"{cavity} turn_off", cavity.turn_off))
+        self._attempt_each(steps)
 
     @property
     def heater_power(self):
-        return caget(self.heater_readback_pv)
+        return self._pv(self.heater_readback_pv).get()
 
     @heater_power.setter
     def heater_power(self, value):
-        while caget(self.heater_mode_pv) != q0_utils.HEATER_MANUAL_VALUE:
+        while (
+            self._pv(self.heater_mode_pv).get() != q0_utils.HEATER_MANUAL_VALUE
+        ):
             self.check_abort()
             print(f"Setting {self} heaters to manual and waiting 3s")
-            caput(self.heater_manual_pv, 1, wait=True)
+            self._pv(self.heater_manual_pv).put(1, wait=True)
             sleep(3)
 
-        caput(self.heater_setpoint_pv, value)
+        self._pv(self.heater_setpoint_pv).put(value, wait=False)
 
         print(f"set {self} heater power to {value} W")
 
@@ -165,14 +259,16 @@ class Q0Cryomodule(Cryomodule):
 
     @ds_liquid_level.setter
     def ds_liquid_level(self, value):
-        self.ds_level_pv_obj.put(value)
+        # Reads come from DS:LVL; writes go to the JT's SP_RQST.
+        # CHECK: is PVJT:SP_RQST the downstream level target?
+        self._pv(self.ds_liq_lev_setpoint_pv).put(value)
 
     def fill(
         self, desired_level=q0_utils.MAX_DS_LL, turn_cavities_off: bool = True
     ):
         self.ds_liquid_level = desired_level
         print(f"Setting JT to auto for refill to {desired_level}")
-        caput(self.jt_auto_select_pv, 1, wait=True)
+        self._pv(self.jt_auto_select_pv).put(1, wait=True)
         self.heater_power = 0
 
         if turn_cavities_off:
@@ -185,7 +281,7 @@ class Q0Cryomodule(Cryomodule):
         self.ds_liquid_level = desiredLevel
 
         print(f"Setting JT to auto for refill to {desiredLevel}")
-        caput(self.jt_auto_select_pv, 1, wait=True)
+        self._pv(self.jt_auto_select_pv).put(1, wait=True)
 
         self.heater_power = self.valveParams.refHeatLoadDes
 
@@ -193,77 +289,21 @@ class Q0Cryomodule(Cryomodule):
 
         self.jt_position = self.valveParams.refValvePos
 
-    # def getRefValveParams(self, start_time: datetime, end_time: datetime):
-    #     print(f"\nSearching {start_time} to {end_time} for period of JT stability")
-    #     window_start = start_time
-    #     window_end = start_time + q0_utils.DELTA_NEEDED_FOR_FLATNESS
-    #     while window_end <= end_time:
-    #         self.check_abort()
-    #         print(f"\nChecking window {window_start} to {window_end}")
-    #
-    #         data = get_values_over_time_range(pv_list=[self.ds_level_pv],
-    #         start_time=window_start, end_time=window_end)
-    #         llVals = medfilt(data.values[self.ds_level_pv])
-    #
-    #         # Fit a line to the liquid level over the last [numHours] hours
-    #         m, b, r, _, _ = linregress(range(len(llVals)), llVals)
-    #         print(f"r^2 of linear fit: {r ** 2}")
-    #         print(f"Slope: {m}")
-    #
-    #         # If the LL slope is small enough, this may be a good period from
-    #         # which to get a reference valve position & heater params
-    #         if np.log10(abs(m)) < -5:
-    #             signals = [
-    #                 self.jt_valve_readback_pv,
-    #                 self.heater_setpoint_pv,
-    #                 self.heater_readback_pv,
-    #             ]
-    #
-    #             data = get_values_over_time_range(pv_list=signals, start_time=window_start, end_time=window_end)
-    #
-    #             des_val_set = set(data.values[self.heater_setpoint_pv])
-    #             print(f"number of heater setpoints during this time: {len(des_val_set)}")
-    #
-    #             # We only want to use time periods in which there were no
-    #             # changes made to the heater settings
-    #             if len(des_val_set) == 1:
-    #                 des_pos = round(np.mean(data.values[self.jt_valve_readback_pv]), 1)
-    #                 heater_des = des_val_set.pop()
-    #                 heater_act = np.mean(data.values[self.heater_readback_pv])
-    #
-    #                 print("Stable period found.")
-    #                 print(f"Desired JT valve position: {des_pos}")
-    #                 print(f"Total heater des setting: {heater_des}")
-    #
-    #                 self.valveParams = q0_utils.ValveParams(des_pos, heater_des, heater_act)
-    #                 return self.valveParams
-    #
-    #         window_end += q0_utils.JT_SEARCH_OVERLAP_DELTA
-    #         window_start += q0_utils.JT_SEARCH_OVERLAP_DELTA
-    #
-    #     # If we broke out of the while loop without returning anything, that
-    #     # means that the LL hasn't been stable enough recently. Wait a while for
-    #     # it to stabilize and then try again.
-    #     print(
-    #         "Stable cryo conditions not found in search window  - determining"
-    #         " new JT valve position. Please do not adjust the heaters. Allow "
-    #         "the PID loop to regulate the JT valve position."
-    #     )
-    #
-    #     print("Waiting 30 minutes for LL to stabilize then retrying")
-    #
-    #     start = datetime.now()
-    #     while (datetime.now() - start) < timedelta(minutes=30):
-    #         self.check_abort()
-    #         sleep(5)
-    #
-    #     # Try again but only search the recent past. We have to manipulate the
-    #     # search range a little bit due to how the search start time is rounded
-    #     # down to the nearest half hour.
-    #     return self.getRefValveParams(
-    #         start_time=start_time + timedelta(minutes=30),
-    #         end_time=end_time + timedelta(minutes=30),
-    #     )
+    def _require_valve_params(self) -> None:
+        """Raise unless reference JT position and heater load are set.
+
+        The archiver search that used to fill valveParams
+        (getRefValveParams) was retired; callers must set valveParams
+        before a calibration or Q0 run. The GUI sets it from the reference
+        spinboxes. Checked before any PV is written.
+        """
+        if not self.valveParams:
+            raise ValueError(
+                f"CM{self.name}: valveParams is not set. Set"
+                " Q0Cryomodule.valveParams to q0_utils.ValveParams(refValvePos,"
+                " refHeatLoadDes, refHeatLoadAct) before a calibration or Q0"
+                " measurement."
+            )
 
     def launchHeaterRun(
         self,
@@ -284,13 +324,11 @@ class Q0Cryomodule(Cryomodule):
 
         self.current_data_run.start_time = datetime.now()
 
-        camonitor(
-            self.heater_readback_pv, callback=self.fill_heater_readback_buffer
-        )
+        self._monitor(self.heater_readback_pv, self.fill_heater_readback_buffer)
         self.fill_data_run_buffer = True
         self.wait_for_ll_drop(target_ll_diff)
         self.fill_data_run_buffer = False
-        camonitor_clear(self.heater_readback_pv)
+        self._clear_monitor(self.heater_readback_pv)
 
         self.current_data_run.end_time = datetime.now()
         print("Heater run done")
@@ -320,10 +358,16 @@ class Q0Cryomodule(Cryomodule):
         desired_ll: float = q0_utils.MAX_DS_LL,
         ll_drop: float = q0_utils.TARGET_LL_DIFF,
     ):
+        # save_results refuses to run while a fit window is set. Check now,
+        # before any PV write, rather than after an hour of data taking.
+        self.q0_measurement.require_no_fit_windows()
         self.setup_cryo_for_measurement(desired_ll, turn_cavities_off=False)
 
         for cav_num, des_amp in desiredAmplitudes.items():
-            while abs(caget(self.cavities[cav_num].aact_pv) - des_amp) > 0.1:
+            while (
+                abs(self._pv(self.cavities[cav_num].aact_pv).get() - des_amp)
+                > 0.1
+            ):
                 self.check_abort()
                 print(f"Waiting for CM{self.name} cavity {cav_num} to be ready")
                 sleep(5)
@@ -332,10 +376,8 @@ class Q0Cryomodule(Cryomodule):
         self.q0_measurement.rf_run.reference_heat = (
             self.valveParams.refHeatLoadAct
         )
-        camonitor(
-            self.heater_readback_pv, callback=self.fill_heater_readback_buffer
-        )
-        camonitor(self.ds_pressure_pv, callback=self.fill_pressure_buffer)
+        self._monitor(self.heater_readback_pv, self.fill_heater_readback_buffer)
+        self._monitor(self.ds_pressure_pv, self.fill_pressure_buffer)
 
         start_time = datetime.now()
         self.q0_measurement.start_time = start_time
@@ -344,8 +386,8 @@ class Q0Cryomodule(Cryomodule):
         self.fill_data_run_buffer = True
         self.wait_for_ll_drop(ll_drop)
         self.fill_data_run_buffer = False
-        camonitor_clear(self.heater_readback_pv)
-        camonitor_clear(self.ds_pressure_pv)
+        self._clear_monitor(self.heater_readback_pv)
+        self._clear_monitor(self.ds_pressure_pv)
         self.q0_measurement.rf_run.end_time = datetime.now()
 
         print(self.q0_measurement.rf_run.dll_dt)
@@ -368,13 +410,13 @@ class Q0Cryomodule(Cryomodule):
         self.q0_measurement.save_data()
 
         end_time = datetime.now()
-        caput(
-            self.heater_setpoint_pv,
-            caget(self.heater_readback_pv)
+        self._pv(self.heater_setpoint_pv).put(
+            self._pv(self.heater_readback_pv).get()
             - q0_utils.FULL_MODULE_CALIBRATION_LOAD,
+            wait=False,
         )
 
-        camonitor_clear(self.ds_level_pv)
+        self._clear_monitor(self.ds_level_pv)
 
         print("\nStart Time: {START}".format(START=start_time))
         print("End Time: {END}".format(END=end_time))
@@ -386,21 +428,32 @@ class Q0Cryomodule(Cryomodule):
         self.q0_measurement.save_results()
         self.restore_cryo()
 
+    def _save_starting_ds_level_setpoint(self) -> None:
+        """Read SP_RQST so restore_cryo can put it back after the run."""
+        self._starting_ds_level_setpoint = self._pv(
+            self.ds_liq_lev_setpoint_pv
+        ).get()
+        print(
+            f"Starting liquid level setpoint: {self._starting_ds_level_setpoint}"
+        )
+
     def setup_for_q0(
         self, desiredAmplitudes, desired_ll, jt_search_end, jt_search_start
     ):
+        # jt_search_start/jt_search_end are unused since getRefValveParams
+        # was retired; kept so existing callers do not break.
+        self._require_valve_params()
+
+        # Saved here, not in takeNewQ0Measurement: the fill() below already
+        # writes desired_ll to SP_RQST before the measurement starts.
+        self._save_starting_ds_level_setpoint()
         self.q0_measurement = Q0Measurement(cryomodule=self)
         self.q0_measurement.amplitudes = desiredAmplitudes
         self.q0_measurement.heater_run_heatload = (
             q0_utils.FULL_MODULE_CALIBRATION_LOAD
         )
 
-        if not self.valveParams:
-            self.valveParams = self.getRefValveParams(
-                start_time=jt_search_start, end_time=jt_search_end
-            )
-
-        camonitor(self.ds_level_pv, callback=self.monitor_ll)
+        self._monitor(self.ds_level_pv, self.monitor_ll)
         self.fill(desired_ll)
 
     def load_calibration(self, time_stamp: str):
@@ -423,10 +476,8 @@ class Q0Cryomodule(Cryomodule):
         heat_start: float = 130,
         heat_end: float = 160,
     ):
-        if not self.valveParams:
-            self.valveParams = self.getRefValveParams(
-                start_time=jt_search_start, end_time=jt_search_end
-            )
+        # jt_search_start/jt_search_end are unused; see setup_for_q0.
+        self._require_valve_params()
 
         startTime = datetime.now().replace(microsecond=0)
         self.calibration = Calibration(
@@ -437,10 +488,9 @@ class Q0Cryomodule(Cryomodule):
         print(f"setting {self} heater to {self.valveParams.refHeatLoadDes} W")
         self.heater_power = self.valveParams.refHeatLoadDes
 
-        starting_ll_setpoint = caget(self.ds_liq_lev_setpoint_pv)
-        print(f"Starting liquid level setpoint: {starting_ll_setpoint}")
+        self._save_starting_ds_level_setpoint()
 
-        camonitor(self.ds_level_pv, callback=self.monitor_ll)
+        self._monitor(self.ds_level_pv, self.monitor_ll)
 
         self.setup_cryo_for_measurement(desired_ll)
 
@@ -462,13 +512,27 @@ class Q0Cryomodule(Cryomodule):
         self.restore_cryo()
 
         self.calibration.save_results()
-        camonitor_clear(self.ds_level_pv)
+        self._clear_monitor(self.ds_level_pv)
 
     def restore_cryo(self):
+        """JT AUTO, SP_RQST back to its starting value, heater SEQUENCER.
+
+        The starting value is the one saved when the last calibration or Q0
+        run started. With none saved (Restore Cryo pressed before any run),
+        SP_RQST is not written. Each step is attempted even if an earlier
+        one fails.
+        """
         print("Restoring initial cryo conditions")
-        caput(self.jt_auto_select_pv, 1, wait=True)
-        self.ds_liquid_level = 92
-        caput(self.heater_sequencer_pv, 1, wait=True)
+        self._attempt_each(
+            [
+                ("JT AUTO", self.select_jt_auto),
+                (
+                    f"ds_liquid_level = {self._starting_ds_level_setpoint}",
+                    self._restore_ds_level_setpoint,
+                ),
+                ("heater SEQUENCER", self._select_heater_sequencer),
+            ]
+        )
 
     def setup_cryo_for_measurement(
         self, desired_ll, turn_cavities_off: bool = True
@@ -479,7 +543,7 @@ class Q0Cryomodule(Cryomodule):
 
     @property
     def jt_position(self):
-        return caget(self.jt_valve_readback_pv)
+        return self._pv(self.jt_valve_readback_pv).get()
 
     @jt_position.setter
     def jt_position(self, value):
@@ -487,22 +551,22 @@ class Q0Cryomodule(Cryomodule):
         step = sign(delta)
 
         print("Setting JT to manual and waiting for readback to change")
-        caput(self.jt_manual_select_pv, 1, wait=True)
+        self._pv(self.jt_manual_select_pv).put(1, wait=True)
 
         # One way for the JT valve to be locked in the correct position is for
         # it to be in manual mode and at the desired value
-        while caget(self.jt_mode_pv) != q0_utils.JT_MANUAL_MODE_VALUE:
+        while self._pv(self.jt_mode_pv).get() != q0_utils.JT_MANUAL_MODE_VALUE:
             self.check_abort()
             sleep(1)
 
         print(f"Walking {self} JT to {value}%")
         for _ in range(int(floor(abs(delta)))):
-            caput(
-                self.jt_man_pos_setpoint_pv, self.jt_position + step, wait=True
+            self._pv(self.jt_man_pos_setpoint_pv).put(
+                self.jt_position + step, wait=True
             )
             sleep(3)
 
-        caput(self.jt_man_pos_setpoint_pv, value)
+        self._pv(self.jt_man_pos_setpoint_pv).put(value, wait=False)
 
         print(f"Waiting for {self} JT Valve position to be in tolerance")
         # Wait for the valve position to be within tolerance before continuing

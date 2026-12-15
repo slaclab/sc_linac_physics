@@ -3,10 +3,10 @@ from caproto.server import (
     PVGroup,
     PvpropertyEnum,
     pvproperty,
-    PvpropertyInteger,
     PvpropertyDouble,
 )
 
+from sc_linac_physics.utils.simulation.cavity_service import _enum_to_int
 from sc_linac_physics.utils.simulation.severity_prop import SeverityProp
 
 
@@ -22,7 +22,7 @@ class CavFaultPVGroup(PVGroup):
         value=0,
         name="RESLINK_LTCH",
         dtype=ChannelType.ENUM,
-        enum_strings=("OK", "Fault"),
+        enum_strings=("Ok", "Fault"),
     )
     pll_latch: PvpropertyEnum = pvproperty(
         value=0,
@@ -40,7 +40,7 @@ class CavFaultPVGroup(PVGroup):
         value=0,
         name="IOCWDOG_LTCH",
         dtype=ChannelType.ENUM,
-        enum_strings=("OK", "Fault"),
+        enum_strings=("Ok", "Fault"),
     )
     coupler_temp1_latch: PvpropertyEnum = pvproperty(
         value=0,
@@ -52,7 +52,7 @@ class CavFaultPVGroup(PVGroup):
         value=0,
         name="CPLRTEMP2_LTCH",
         dtype=ChannelType.ENUM,
-        enum_strings=("Ok", "Faulted"),
+        enum_strings=("Ok", "Fault"),
     )
     stepper_temp_latch: PvpropertyEnum = pvproperty(
         value=0,
@@ -101,11 +101,8 @@ class CavFaultPVGroup(PVGroup):
             "Clipped beam mode",
         ),
     )
-    cavity_characterization: PvpropertyEnum = pvproperty(
-        value=0,
-        name="CAV:CALSTATSUM",
-        dtype=ChannelType.ENUM,
-        enum_strings=("", "", "Fault"),
+    cavity_characterization: PvpropertyDouble = pvproperty(
+        value=0.0, name="CAV:CALSTATSUM", dtype=ChannelType.DOUBLE
     )
     offline: PvpropertyEnum = pvproperty(
         name="HWMODE",
@@ -119,8 +116,24 @@ class CavFaultPVGroup(PVGroup):
             "Ready",
         ),
     )
-    check_phase: PvpropertyInteger = pvproperty(
-        name="CKPSUM", value=0, dtype=ChannelType.INT
+
+    def __init__(self, prefix, cavity_group=None):
+        super().__init__(prefix)
+        self.cavity_group = cavity_group
+        if cavity_group is not None:
+            # Start at the cavity's production HWMODE, before the server runs.
+            self.offline._data["value"] = cavity_group.hw_mode
+
+    @offline.putter
+    async def offline(self, instance, value):
+        if self.cavity_group is not None:
+            self.cavity_group.hw_mode = _enum_to_int(
+                value, instance.enum_strings
+            )
+            await self.cavity_group._recompute_ades_max()
+
+    check_phase: PvpropertyDouble = pvproperty(
+        name="CKPSUM", value=0.0, dtype=ChannelType.DOUBLE
     )
     quench_interlock: PvpropertyEnum = pvproperty(
         name="QUENCH_BYP_RBV",
@@ -175,14 +188,14 @@ class BSOICPVGroup(PVGroup):
         value=1,
         dtype=ChannelType.ENUM,
         name="SumyA",
-        enum_strings=("FAULT", "OK"),
+        enum_strings=("FAULT", "Ok"),
         record="mbbi",
     )
     sum_b = pvproperty(
         value=1,
         dtype=ChannelType.ENUM,
         name="SumyB",
-        enum_strings=("FAULT", "OK"),
+        enum_strings=("FAULT", "Ok"),
         record="mbbi",
     )
 

@@ -15,7 +15,7 @@
 # unrelated test -- because both were cleaned up by the garbage
 # collector rather than by teardown.
 import gc
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
 import pytest
 from PyQt5 import sip
@@ -472,6 +472,56 @@ class TestQ0GUIQ0MeasurementWorkflow:
         gui.kill_rf()
         assert mock_cryomodule.abort_flag is True
 
+    def test_kill_rf_during_ramp_leaves_no_stale_cm_flag(
+        self, qtbot, mock_cryomodule
+    ):
+        """Abort during the cavity ramp: setup worker already finished.
+
+        Only the running ramp worker's cavity is flagged. The cryomodule
+        flag stays False so the next calibration or Q0 run is not aborted.
+        """
+        from sc_linac_physics.applications.q0.q0_gui import Q0GUI
+
+        gui = Q0GUI()
+        qtbot.addWidget(gui)
+        mock_cryomodule.abort_flag = False
+
+        finished_setup_worker = Mock()
+        finished_setup_worker.isRunning.return_value = False
+        finished_setup_worker.cryomodule = mock_cryomodule
+        gui.q0_setup_worker = finished_setup_worker
+
+        ramping_cavity = Mock(abort_flag=False)
+        ramp_worker = Mock(cavity=ramping_cavity)
+        ramp_worker.isRunning.return_value = True
+        done_cavity = Mock(abort_flag=False)
+        done_ramp_worker = Mock(cavity=done_cavity)
+        done_ramp_worker.isRunning.return_value = False
+        gui.q0_ramp_workers = {1: ramp_worker, 2: done_ramp_worker, 3: None}
+        gui.q0_meas_worker = None
+
+        gui.kill_rf()
+
+        assert mock_cryomodule.abort_flag is False
+        assert ramping_cavity.abort_flag is True
+        assert done_cavity.abort_flag is False
+
+    def test_kill_calibration_after_finish_leaves_no_flag(
+        self, qtbot, mock_cryomodule
+    ):
+        from sc_linac_physics.applications.q0.q0_gui import Q0GUI
+
+        gui = Q0GUI()
+        qtbot.addWidget(gui)
+        mock_cryomodule.abort_flag = False
+        finished_worker = Mock(cryomodule=mock_cryomodule)
+        finished_worker.isRunning.return_value = False
+        gui.calibration_worker = finished_worker
+
+        gui.kill_calibration()
+
+        assert mock_cryomodule.abort_flag is False
+
 
 class TestQ0GUIControlMethods:
     """Test control methods."""
@@ -642,6 +692,23 @@ class TestQ0GUIWorkerManagement:
 
         gui._clear_ramp_worker(1)
         assert gui.q0_ramp_workers[1] is None
+
+    def test_failed_shut_off_shows_popup(self, qtbot):
+        """shut_off after a measurement error must not raise out of the slot."""
+        from sc_linac_physics.applications.q0.q0_gui import Q0GUI
+
+        gui = Q0GUI()
+        qtbot.addWidget(gui)
+        cm = Mock()
+        cm.shut_off.side_effect = RuntimeError("JT AUTO")
+
+        with patch(
+            "sc_linac_physics.applications.q0.q0_gui.make_non_blocking_error_popup"
+        ) as popup:
+            gui._shut_off_after_error(cm)
+
+        cm.shut_off.assert_called_once_with()
+        assert "JT AUTO" in popup.call_args.args[1]
 
     def test_clear_q0_meas_worker(self, qtbot):
         """Test clearing Q0 measurement worker."""
@@ -1161,3 +1228,198 @@ class TestQ0GUIShowCalibrationData:
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])
+
+
+class TestQ0GUIFitRegions:
+    """The plot windows' fit regions refit through set_fit_window."""
+
+    @pytest.fixture
+    def gui(self, qtbot, mock_cryomodule):
+        from sc_linac_physics.applications.q0.q0_gui import Q0GUI
+
+        heater_run = Mock(ll_data={1.0: 95.0, 2.0: 94.0}, dll_dt=-0.5)
+        heater_run.average_heat = 40.0
+        rf_run = Mock(ll_data={3.0: 95.0, 4.0: 93.0}, dll_dt=-1.0)
+        calibration = Mock(heater_runs=[heater_run], dLLdt_dheat=-0.01)
+        calibration.get_heat.return_value = 50.0
+        measurement = Mock(
+            heater_run=heater_run,
+            rf_run=rf_run,
+            heat_load=60.0,
+            heater_run_heatload=40.0,
+            q0=2.5e10,
+            q0_sigma=1e8,
+            q0_linregress=2.6e10,
+            fit_sensitive=True,
+        )
+        measurement.cryomodule = mock_cryomodule
+        mock_cryomodule.calibration = calibration
+        mock_cryomodule.q0_measurement = measurement
+
+        gui = Q0GUI()
+        qtbot.addWidget(gui)
+        gui.selected_cm = mock_cryomodule
+        with (
+            patch("sc_linac_physics.applications.q0.q0_gui.Display"),
+            patch("sc_linac_physics.applications.q0.q0_gui.showDisplay"),
+            patch("sc_linac_physics.applications.q0.q0_gui.plot") as mock_plot,
+            patch("sc_linac_physics.applications.q0.q0_gui.QPushButton"),
+            patch.object(Q0GUI, "_plot_window_layout"),
+            patch(
+                "sc_linac_physics.applications.q0.q0_gui.FitRegions"
+            ) as mock_regions,
+            patch(
+                "sc_linac_physics.applications.q0.q0_gui.make_non_blocking_error_popup"
+            ) as mock_popup,
+        ):
+            mock_plot.side_effect = lambda: Mock()
+            mock_regions.side_effect = lambda *args: Mock()
+            gui.mock_popup = mock_popup
+            gui.show_calibration_data()
+            gui.show_q0_data()
+            yield gui
+
+    def test_windows_get_regions_for_their_runs(self, gui):
+        cm = gui.selected_cm
+        runs, callback = gui.calibration_regions.set_runs.call_args[0]
+        assert runs == cm.calibration.heater_runs
+        assert callback.args == (cm.calibration,)
+        runs, callback = gui.q0_regions.set_runs.call_args[0]
+        assert runs == [cm.q0_measurement.rf_run, cm.q0_measurement.heater_run]
+        assert callback.args == (cm.q0_measurement,)
+        gui.mock_popup.assert_not_called()
+
+    def test_fit_titles_show_slope_and_q0(self, gui):
+        gui.calibration_fit_plot.setTitle.assert_called_with(
+            "Heat vs dll/dt, slope -1.00e-02"
+        )
+        gui.q0_fit_plot.setTitle.assert_called_with(
+            "Heat On Calibration Curve (with adjustments),"
+            " Q0 2.50e+10 ± 1.0e+08 (siegel) · linregress 2.60e+10"
+            " ⚠ fit-sensitive"
+        )
+
+    @staticmethod
+    def _make_q0_raise(measurement):
+        # calc_q0 raises this when the RF heat load is not positive
+        type(measurement).q0 = PropertyMock(
+            side_effect=ValueError("RF heat load must be positive")
+        )
+
+    def test_q0_window_opens_when_q0_cannot_be_calculated(self, gui):
+        self._make_q0_raise(gui.selected_cm.q0_measurement)
+        with patch(
+            "sc_linac_physics.applications.q0.q0_gui.showDisplay"
+        ) as mock_show:
+            gui.show_q0_data()
+
+        mock_show.assert_called_once_with(gui.q0_window)
+        gui.q0_fit_plot.setTitle.assert_called_with(
+            "Heat On Calibration Curve (with adjustments),"
+            " Q0 n/a: RF heat load must be positive"
+        )
+        gui.mock_popup.assert_not_called()
+
+    def test_drag_that_breaks_q0_updates_title(self, gui):
+        measurement = gui.selected_cm.q0_measurement
+        self._make_q0_raise(measurement)
+
+        gui._on_q0_fit_window_changed(
+            measurement, measurement.rf_run, (3.0, 3.5)
+        )
+
+        gui.q0_fit_plot.setTitle.assert_called_with(
+            "Heat On Calibration Curve (with adjustments),"
+            " Q0 n/a: RF heat load must be positive"
+        )
+        gui.mock_popup.assert_not_called()
+
+    def test_calibration_window_change_refits_both_plots(self, gui):
+        cm = gui.selected_cm
+        run = cm.calibration.heater_runs[0]
+        gui.calibration_fit_plot.plot.reset_mock()
+        gui.q0_fit_plot.plot.reset_mock()
+
+        gui._on_calibration_fit_window_changed(cm.calibration, run, (1.0, 1.5))
+
+        cm.calibration.set_fit_window.assert_called_once_with(run, (1.0, 1.5))
+        assert gui.calibration_fit_plot.plot.called
+        assert gui.q0_fit_plot.plot.called
+
+    def test_plotted_calibration_refits_after_selecting_another_cm(self, gui):
+        # The callback is bound to the plotted calibration, so selecting
+        # another cryomodule doesn't send its runs to the wrong backend.
+        plotted = gui.selected_cm.calibration
+        run = plotted.heater_runs[0]
+        gui.selected_cm = Mock()
+        callback = gui.calibration_regions.set_runs.call_args[0][1]
+
+        callback(run, (1.0, 1.5))
+
+        plotted.set_fit_window.assert_called_once_with(run, (1.0, 1.5))
+        gui.selected_cm.calibration.set_fit_window.assert_not_called()
+
+    def test_other_calibration_change_leaves_plots_alone(self, gui):
+        # A dropped run from an earlier calibration is cleared through that
+        # calibration; the plots show a different one, so they stay put.
+        old_calibration = Mock()
+        gui.calibration_fit_plot.plot.reset_mock()
+        gui.q0_fit_plot.plot.reset_mock()
+
+        gui._on_calibration_fit_window_changed(old_calibration, Mock(), None)
+
+        old_calibration.set_fit_window.assert_called_once()
+        assert not gui.calibration_fit_plot.plot.called
+        assert not gui.q0_fit_plot.plot.called
+
+    def test_window_refused_while_measurement_runs(self, gui):
+        cm = gui.selected_cm
+        gui.q0_meas_worker = Mock()
+        gui.q0_meas_worker.isRunning.return_value = True
+
+        gui._on_calibration_fit_window_changed(
+            cm.calibration, cm.calibration.heater_runs[0], (1.0, 1.5)
+        )
+
+        cm.calibration.set_fit_window.assert_not_called()
+        gui.mock_popup.assert_called_once()
+
+    def test_clearing_window_allowed_while_measurement_runs(self, gui):
+        cm = gui.selected_cm
+        gui.q0_meas_worker = Mock()
+        gui.q0_meas_worker.isRunning.return_value = True
+        run = cm.q0_measurement.rf_run
+
+        gui._on_q0_fit_window_changed(cm.q0_measurement, run, None)
+
+        cm.q0_measurement.set_fit_window.assert_called_once_with(run, None)
+
+    def test_q0_window_change_refits(self, gui):
+        cm = gui.selected_cm
+        run = cm.q0_measurement.rf_run
+        gui.q0_fit_plot.plot.reset_mock()
+
+        gui._on_q0_fit_window_changed(cm.q0_measurement, run, None)
+
+        cm.q0_measurement.set_fit_window.assert_called_once_with(run, None)
+        assert gui.q0_fit_plot.plot.called
+
+    def test_refit_error_shows_popup(self, gui):
+        cm = gui.selected_cm
+        cm.calibration.set_fit_window.side_effect = ValueError("bad window")
+
+        gui._on_calibration_fit_window_changed(
+            cm.calibration, Mock(), (1.0, 1.5)
+        )
+
+        gui.mock_popup.assert_called_once()
+        assert "bad window" in gui.mock_popup.call_args[0][1]
+
+    def test_q0_measurement_refused_with_calibration_window(self, gui):
+        gui.selected_cm.calibration.heater_runs[0].fit_window = (1.0, 1.5)
+        with patch(
+            "sc_linac_physics.applications.q0.q0_gui.q0_gui_utils.Q0SetupWorker"
+        ) as mock_worker:
+            gui.take_new_q0_measurement()
+        mock_worker.assert_not_called()
+        gui.mock_popup.assert_called_once()
