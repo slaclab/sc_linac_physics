@@ -300,7 +300,14 @@ class PlotterDisplay(Display):
         if linac is None:
             return
         curve_sets = cryo_signals_curve_sets(linac, self.cryo_ranges)
-        columns, _ = grid_dimensions(len(curve_sets))
+        columns, rows = grid_dimensions(len(curve_sets))
+        # Equal stretch on the rows and columns in use, 0 on any left over
+        # from a bigger linac. With no stretch, a real window gave the
+        # first cell most of the space after switching linac.
+        for row in range(max(rows, self.cryo_grid.rowCount())):
+            self.cryo_grid.setRowStretch(row, 1 if row < rows else 0)
+        for col in range(max(columns, self.cryo_grid.columnCount())):
+            self.cryo_grid.setColumnStretch(col, 1 if col < columns else 0)
         span = TIME_SPANS[self.time_span_combo.currentText()]
         for i, curve_set in enumerate(curve_sets):
             plot = ArchiverPlot(curve_set, time_span=span, axis_titles=False)

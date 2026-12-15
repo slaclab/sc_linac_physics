@@ -141,3 +141,10 @@ def test_without_axis_titles_ticks_take_the_curve_color(qtbot):
     assert not axis.label.isVisible()
     assert axis.textPen().color().getRgb()[:3] == (10, 20, 30)
     widget.clear()
+
+
+def test_top_margin_keeps_top_tick_label_whole(plot):
+    """A tick at the top of a fixed range (e.g. 80 on 0-80) had its label
+    cut in half by the top edge. The plot leaves room for it."""
+    _, top, _, _ = plot.plot.plotItem.getContentsMargins()
+    assert top >= 8
