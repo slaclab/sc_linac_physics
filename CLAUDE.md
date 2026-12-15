@@ -85,9 +85,14 @@ sequence: what happens after a click, progress, a state that changes over time.
 Capture the real widget, not a mock-up. With `PYDM_DEFAULT_PROTOCOL=fake` and
 `QT_QPA_PLATFORM=offscreen`, build the widget, patch out EPICS, and call
 `widget.grab().save("after.png")`. For "before", run the same script against
-`upstream/main` (`git archive upstream/main src | tar -x -C before/`). An
-offscreen grab has no title bar; put a dialog in a `QMdiSubWindow` to keep its
-title. For a GIF, grab frames on a `QTimer` and join them with Pillow.
+`upstream/main`:
+
+```bash
+mkdir -p before && git archive upstream/main src | tar -x -C before/
+```
+
+An offscreen grab has no title bar; put a dialog in a `QMdiSubWindow` to keep
+its title. For a GIF, grab frames on a `QTimer` and join them with Pillow.
 
 `gh` cannot upload images. Either drag them into the PR description on GitHub,
 or push them to a `pr-screenshots` branch on your fork and link the
