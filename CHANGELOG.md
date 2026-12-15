@@ -2,6 +2,27 @@
 
 <!-- version list -->
 
+## v9.73.0 (2026-12-15)
+
+### Bug Fixes
+
+- **microphonics**: Clean up after stop and skip stale delayed parse
+  ([#504](https://github.com/slaclab/sc_linac_physics/pull/504),
+  [`21f6ddb`](https://github.com/slaclab/sc_linac_physics/commit/21f6ddbc2ca96a8b978f9438423c12d991bcc0d5))
+
+### Features
+
+- **field-emission**: Read runs from a run list and a per-run archiver cache
+  ([#513](https://github.com/slaclab/sc_linac_physics/pull/513),
+  [`694de65`](https://github.com/slaclab/sc_linac_physics/commit/694de65fec900dc799faa30988adb36cc3c07295))
+
+### Refactoring
+
+- **microphonics**: Run acquisitions without a QThread
+  ([#504](https://github.com/slaclab/sc_linac_physics/pull/504),
+  [`21f6ddb`](https://github.com/slaclab/sc_linac_physics/commit/21f6ddbc2ca96a8b978f9438423c12d991bcc0d5))
+
+
 ## v9.72.0 (2026-12-15)
 
 ### Bug Fixes
