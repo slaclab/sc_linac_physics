@@ -17,6 +17,14 @@ If no: write "None."
 
 None.
 
+## Screenshots
+
+<!--
+If this changes a display or dialog: before/after images. A GIF if the change
+is a sequence (what happens after a click, progress). See "Show UI changes"
+in CLAUDE.md for how to capture offscreen. Delete this section otherwise.
+-->
+
 ## Scope
 
 <!--
