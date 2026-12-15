@@ -19,6 +19,9 @@ from sc_linac_physics.applications.rf_commissioning.session_manager import (
 from sc_linac_physics.applications.rf_commissioning.ui.builders import (
     CavityCharUI,
 )
+from sc_linac_physics.applications.rf_commissioning.ui.builders.stage_status import (  # noqa: E501
+    ACTION_NEEDED_BUTTON_STYLE,
+)
 from sc_linac_physics.applications.rf_commissioning.ui.controllers.cavity_char_controller import (  # noqa: E501
     PUSH_STEPS,
     CavityCharController,
@@ -72,6 +75,14 @@ def test_push_button_is_built_disabled(qapp_global):
     assert not button.isEnabled()
 
 
+def test_push_button_wears_the_action_needed_style(qapp_global):
+    """Haley's report on #318: the default grey read as disabled."""
+    ui = CavityCharUI(QWidget(), callbacks={})
+    ui.build()
+    button = ui.widgets["push_results_button"]
+    assert button.styleSheet() == ACTION_NEEDED_BUTTON_STYLE
+
+
 def test_results_rows_are_built(qapp_global):
     ui = CavityCharUI(QWidget(), callbacks={})
     ui.build()
@@ -100,7 +111,7 @@ def _measured_controller(view, monkeypatch):
     session.get_active_record.return_value = Mock()
     c = CavityCharController(view, session)
     c.context = Mock()
-    c.context.parameters = {}
+    c.context.parameters = {"cavity": Mock()}
     c.context.is_abort_requested.return_value = False
     c.context.record.cavity_char = CavityCharacterization(loaded_q=4.1e7)
     c.phase = Mock()
@@ -181,6 +192,24 @@ def test_a_successful_push_completes_and_advances(view, monkeypatch):
     view.refresh_from_record.assert_called_once()
     assert advanced == [c.session.get_active_record.return_value]
     assert c._active_phase_instance_id is None
+
+
+def test_a_successful_push_ends_at_100_percent(view, monkeypatch):
+    """Without the final update the bar stopped at 88%."""
+    c = _measured_controller(view, monkeypatch)
+    statuses = []
+    c._status_signal.connect(statuses.append)
+
+    c._on_push_finished(True, "")
+
+    view.local_progress_bar.setValue.assert_called_with(100)
+    assert statuses[-1] == "Pushed to the cavity; phase complete"
+
+
+def test_a_refused_push_leaves_the_progress_alone(view, monkeypatch):
+    c = _measured_controller(view, monkeypatch)
+    c._on_push_finished(False, "nothing pushed")
+    view.local_progress_bar.setValue.assert_not_called()
 
 
 def test_a_refused_push_keeps_the_phase_open(view, monkeypatch):
