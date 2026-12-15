@@ -152,10 +152,10 @@ class AsyncDataManager(QObject):
         print(f"ERROR: Worker {chassis_id} failed: {error}")
 
         self.job_running = False
-        # Forward individual error
-        self.acquisitionError.emit(chassis_id, error)
-
-        # Emit job level error
+        # Report only jobError, which names the chassis. Also forwarding
+        # acquisitionError made the GUI open a second popup for the same
+        # failure. acquisitionError is now only for config errors caught
+        # in initiate_measurement, before any worker starts.
         self.jobError.emit(f"Job failed - {chassis_id}: {error}")
 
         # Stop all workers for this job

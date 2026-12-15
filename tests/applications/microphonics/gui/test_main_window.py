@@ -388,3 +388,63 @@ def test_cleanup(gui, mock_data_manager):
 
     # Verify cleanup operations
     mock_data_manager.stop_all.assert_called_once()
+
+
+class _FailingAcquisition(QObject):
+    """Stands in for DataAcquisitionManager. Fails as soon as it starts."""
+
+    acquisitionProgress = pyqtSignal(str, int, int)
+    acquisitionError = pyqtSignal(str, str)
+    acquisitionComplete = pyqtSignal(str)
+    dataReceived = pyqtSignal(str, dict)
+
+    def start_acquisition(self, chassis_id, config):
+        self.acquisitionError.emit(chassis_id, "res_data_acq.py not found")
+
+    def stop_acquisition(self, chassis_id=None):
+        pass
+
+
+def test_failed_start_shows_one_dialog(qapp):
+    """A chassis that fails to start opens one popup, not two."""
+    main_window = "sc_linac_physics.applications.microphonics.gui.main_window"
+    async_mgr = (
+        "sc_linac_physics.applications.microphonics.gui.async_data_manager"
+    )
+    with (
+        patch(f"{main_window}.PlotPanel", return_value=MockWidget()),
+        patch(f"{main_window}.StatusPanel", return_value=MockWidget()),
+        patch(f"{main_window}.ConfigPanel", return_value=MockWidget()),
+        patch(f"{async_mgr}.DataAcquisitionManager", _FailingAcquisition),
+        patch(f"{main_window}.QMessageBox") as message_box,
+    ):
+        window = MicrophonicsGUI()
+        window._reset_measurement_ui_state(is_running=True)
+
+        window.data_manager.initiate_measurement(
+            {
+                "ACCL:L0B:0100:RESA": {
+                    "pv_base": "ca://ACCL:L0B:0100:RESA:",
+                    "cavities": [1],
+                    "config": MeasurementConfig(channels=["DF"]),
+                }
+            }
+        )
+
+        # _show_error_message builds QMessageBox(...); _handle_job_error
+        # calls QMessageBox.critical(...). Count both.
+        dialogs = message_box.call_count + message_box.critical.call_count
+        assert dialogs == 1
+        message_box.critical.assert_called_once()
+        title, text = message_box.critical.call_args.args[1:]
+        assert title == "Measurement Failed"
+        assert "ACCL:L0B:0100:RESA" in text
+        assert "res_data_acq.py not found" in text
+        # The job handler still resets the UI
+        assert window.measurement_running is False
+        window.config_panel.mock.set_measurement_running.assert_called_with(
+            False
+        )
+
+        window.close()
+        window.deleteLater()
