@@ -3,7 +3,6 @@
 import pyqtgraph as pg
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import (
-    QComboBox,
     QDoubleSpinBox,
     QFrame,
     QGridLayout,
@@ -17,14 +16,18 @@ from PyQt5.QtWidgets import (
     QVBoxLayout,
 )
 from pydm.widgets import PyDMEnumComboBox, PyDMLabel, PyDMSpinbox
+from pydm.widgets.display_format import DisplayFormat
 from sc_linac_physics.utils.sc_linac import linac_utils
 
 from .base import PhaseUIBase
 from .stage_status import (
+    ACTION_NEEDED_BUTTON_STYLE,
     COLD_LANDING_TOOLTIP_NEEDED,
     PUSH_DF_COLD_NEUTRAL,
+    STAGE4_RUN_LABEL,
     STAGE_CARD_STYLE_IDLE,
     STAGE_STATUS_NOT_STARTED,
+    STAGE_RUN_BTN_STYLE,
     STAGE_STATUS_STYLE_NOT_STARTED,
 )
 from .styles import PV_CAP_STYLE, PV_LABEL_STYLE
@@ -151,73 +154,6 @@ class PiezoPreRFUI(PhaseUIBase):
 
         group.setLayout(layout)
         return group
-
-    def _build_setup_row(self) -> QHBoxLayout:
-        """Build compact single-row setup for operator and cavity selection."""
-        row = QHBoxLayout()
-        row.setSpacing(15)
-
-        operator_label = QLabel("👤 Operator:")
-        operator_label.setStyleSheet(
-            "QLabel { color: #ffd700; font-weight: bold; font-size: 10pt; }"
-        )
-
-        operator_combo = self._register("operator_combo", QComboBox())
-        operator_combo.setMinimumWidth(180)
-        operator_combo.setMaximumWidth(220)
-        operator_combo.setStyleSheet(
-            "QComboBox { background-color: #ffffff; color: #000000; "
-            "font-size: 10pt; font-weight: bold; padding: 4px; "
-            "border: 2px solid #5a9a3a; border-radius: 3px; } "
-            "QComboBox::drop-down { border: none; } "
-            "QComboBox QAbstractItemView { background-color: #ffffff; "
-            "color: #000000; selection-background-color: #5a9a3a; }"
-        )
-
-        cavity_label = QLabel("🎯 Cavity:")
-        cavity_label.setStyleSheet(
-            "QLabel { color: #4a9eff; font-weight: bold; font-size: 10pt; }"
-        )
-
-        cm_label = QLabel("CM:")
-        cm_combo = self._register("cm_spinbox", QComboBox())
-        cm_combo.setFixedWidth(60)
-        cm_combo.setStyleSheet("QComboBox { padding: 3px; font-weight: bold; }")
-        for i in range(1, 21):
-            cm_combo.addItem(str(i))
-        cm_combo.setCurrentIndex(0)
-
-        cav_label = QLabel("Cav:")
-        cav_combo = self._register("cav_spinbox", QComboBox())
-        cav_combo.setFixedWidth(60)
-        cav_combo.setStyleSheet(
-            "QComboBox { padding: 3px; font-weight: bold; }"
-        )
-        for i in range(1, 9):
-            cav_combo.addItem(str(i))
-        cav_combo.setCurrentIndex(0)
-
-        row.addWidget(operator_label)
-        row.addWidget(operator_combo)
-        row.addWidget(cavity_label)
-        row.addWidget(cm_label)
-        row.addWidget(cm_combo)
-        row.addWidget(cav_label)
-        row.addWidget(cav_combo)
-        row.addStretch()
-
-        frame = QFrame()
-        frame.setStyleSheet(
-            "QFrame { background-color: #2a2a2a; border: 1px solid #4a4a4a; "
-            "border-radius: 4px; padding: 6px; }"
-        )
-        frame.setLayout(row)
-
-        wrapper = QHBoxLayout()
-        wrapper.addWidget(frame)
-        wrapper.setContentsMargins(0, 0, 0, 0)
-
-        return wrapper
 
     def _build_combined_results_section(
         self, phase_name: str = "Piezo Pre-RF"
@@ -516,15 +452,22 @@ class SSACharUI(PhaseUIBase):
         btn_row.setSpacing(8)
         btn_row.setContentsMargins(0, 6, 0, 0)
 
-        push_btn = self._register(
-            "push_btn", QPushButton("Push New Slope to Cavity")
-        )
+        # Optional: a passing calibration already pushes the slope in
+        # validate_and_push. This repeats that push, so it is off until a
+        # calibration passes and is styled as secondary, not as a next step.
+        push_btn = self._register("push_btn", QPushButton("Re-push Slope…"))
         push_btn.setStyleSheet(
-            "QPushButton { background-color: #1d6a3a; color: white; "
-            "font-weight: bold; padding: 6px 18px; border-radius: 4px; } "
-            "QPushButton:hover { background-color: #2d8a4a; } "
-            "QPushButton:disabled { background-color: #374151; color: #6b7280; }"
+            "QPushButton { background-color: transparent; color: #c9cdd6; "
+            "padding: 6px 18px; border-radius: 4px; "
+            "border: 1px solid #353a45; } "
+            "QPushButton:hover { background-color: #374151; } "
+            "QPushButton:disabled { color: #6b7280; }"
         )
+        push_btn.setToolTip(
+            "A passing calibration already pushes the new slope. "
+            "Use this only to push it again (PUSH_SSA_SLOPE)."
+        )
+        push_btn.setEnabled(False)
         self._connect(push_btn, "on_push_slope")
         btn_row.addWidget(push_btn)
 
@@ -535,21 +478,186 @@ class SSACharUI(PhaseUIBase):
         return group
 
 
+class CavityCharUI(PhaseUIBase):
+    """Builds the Cavity Characterization display UI.
+
+    Drive level is the only operator input. The measured values, probe Q
+    included, appear in the generic Stored Data section.
+    """
+
+    def build(self) -> QVBoxLayout:
+        # One grid for the two columns, so boxes side by side share their top
+        # and bottom edges: toolbar and inputs against Stored Data, then
+        # Review and Push against Live PVs. Phase History spans the full
+        # width below. With it in the left column (the SSA layout) the right
+        # column ended in a tall empty space.
+        main_layout = QVBoxLayout()
+        main_layout.setContentsMargins(5, 5, 5, 5)
+        main_layout.setSpacing(8)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(6)
+        grid.addLayout(self._build_main_toolbar(), 0, 0)
+        grid.addWidget(self._build_char_inputs(), 1, 0)
+        grid.addWidget(
+            self._build_stored_data_section(
+                self._get_parent_stored_data_fields()
+            ),
+            0,
+            1,
+            2,
+            1,
+        )
+        grid.addWidget(self._build_char_results(), 2, 0)
+        grid.addWidget(self._build_char_live_pvs(), 2, 1)
+        grid.setColumnStretch(0, 1)
+        grid.setColumnStretch(1, 1)
+
+        main_layout.addLayout(grid)
+        main_layout.addWidget(self._build_history(), stretch=1)
+        return main_layout
+
+    def _build_char_live_pvs(self) -> QGroupBox:
+        """Live readbacks of the PVs this phase reads and writes.
+
+        Read-only PyDMLabels. CavityCharController.update_pv_addresses sets
+        each channel from the selected Cavity's *_pv attributes.
+        """
+        group = QGroupBox("Live PVs")
+        grid = QGridLayout()
+        grid.setSpacing(6)
+        grid.setContentsMargins(8, 8, 8, 8)
+        grid.addWidget(QLabel("New"), 0, 1, alignment=Qt.AlignCenter)
+        grid.addWidget(QLabel("Current"), 0, 2, alignment=Qt.AlignCenter)
+
+        def pv_label(name: str, numeric=None) -> PyDMLabel:
+            """numeric: None (text/enum), "e" (exponential) or "f"."""
+            label = self._register(name, PyDMLabel(parent=self.parent))
+            label.setStyleSheet(PV_LABEL_STYLE)
+            label.setAlignment(Qt.AlignCenter)
+            if numeric is not None:
+                # One figure after the decimal point, asked for in review.
+                if numeric == "e":
+                    label.displayFormat = DisplayFormat.Exponential
+                label.precisionFromPV = False
+                label.precision = 1
+            return label
+
+        rows = (
+            # caption, New widget, Current widget (None: nothing to show)
+            ("Status:", ("pydm_char_status", None), None),
+            ("Last run:", ("pydm_char_timestamp", None), None),
+            (
+                "Loaded Q:",
+                ("pydm_loaded_q_new", "e"),
+                ("pydm_loaded_q_current", "e"),
+            ),
+            (
+                "Scale factor:",
+                ("pydm_scale_new", "f"),
+                ("pydm_scale_current", "f"),
+            ),
+            # The hardware model has no PV for the operational probe Q.
+            ("Probe Q:", ("pydm_probe_q_new", "e"), None),
+            ("Drive level:", ("pydm_drive_level", "f"), None),
+            ("RF state:", ("pydm_rf_state", None), None),
+        )
+        for row, (caption, new, current) in enumerate(rows, start=1):
+            grid.addWidget(QLabel(caption), row, 0)
+            grid.addWidget(pv_label(*new), row, 1)
+            if current is not None:
+                grid.addWidget(pv_label(*current), row, 2)
+
+        group.setLayout(grid)
+        return group
+
+    def _build_char_results(self) -> QGroupBox:
+        """This run's values for review, and the button that pushes them.
+
+        The button is built disabled. CavityCharDisplay enables it when
+        read_results succeeds, because the push gate lives on the phase that
+        read the values (CavityCharPhase._push_results).
+        """
+        group = QGroupBox("Review and Push")
+        layout = QGridLayout()
+        layout.setSpacing(6)
+        layout.setContentsMargins(8, 8, 8, 8)
+
+        for row, (caption, name) in enumerate(
+            (
+                ("Loaded Q:", "loaded_q_label"),
+                ("Loaded Q window:", "q_window_label"),
+                ("Scale factor:", "scale_factor_label"),
+                ("Probe Q:", "probe_q_label"),
+                ("Tolerance:", "tolerance_label"),
+            )
+        ):
+            layout.addWidget(QLabel(caption), row, 0)
+            layout.addWidget(
+                self._register(name, self._make_local_label("-")), row, 1
+            )
+
+        button = self._register(
+            "push_results_button",
+            QPushButton("Push to Cavity…", parent=self.parent),
+        )
+        button.setStyleSheet(ACTION_NEEDED_BUTTON_STYLE)
+        button.setEnabled(False)
+        self._connect(button, "on_push_results")
+        layout.addWidget(button, 5, 0, 1, 2)
+
+        group.setLayout(layout)
+        return group
+
+    def _build_char_inputs(self) -> QGroupBox:
+        group = QGroupBox("Cavity Characterization")
+        layout = QGridLayout()
+        layout.setSpacing(6)
+        layout.setContentsMargins(8, 8, 8, 8)
+
+        layout.addWidget(QLabel("Drive level:"), 0, 0)
+        # A plain QDoubleSpinBox, deliberately not a PyDMSpinbox. The PyDM
+        # spinboxes in this file are wired writeOnPress/send_value, which puts
+        # the value to the PV as the operator edits. Here the phase owns the
+        # write: CavityCharPhase._set_drive_level validates first, then puts
+        # SEL_ASET. The maximum is applied by CavityCharDisplay, which can see
+        # CavityCharLimits; builders in this package do not import phases.
+        spin = self._register(
+            "drive_level_spinbox", QDoubleSpinBox(parent=self.parent)
+        )
+        spin.setRange(0.01, 100.0)
+        spin.setSingleStep(1.0)
+        spin.setDecimals(2)
+        spin.setValue(linac_utils.SAFE_PULSED_DRIVE_LEVEL)
+        spin.setFixedWidth(90)
+        layout.addWidget(spin, 0, 1)
+        layout.addWidget(QLabel("% forward power"), 0, 2)
+
+        for row, (caption, name) in enumerate(
+            (
+                ("Status:", "char_status_label"),
+                ("Elapsed:", "elapsed_label"),
+                ("Phase:", "local_phase_status"),
+            ),
+            start=1,
+        ):
+            layout.addWidget(QLabel(caption), row, 0)
+            layout.addWidget(
+                self._register(name, self._make_local_label("-")),
+                row,
+                1,
+                1,
+                2,
+            )
+
+        group.setLayout(layout)
+        return group
+
+
 class FrequencyTuningUI(PhaseUIBase):
     """Builds the Frequency Tuning display UI with 3-stage checklist layout."""
 
-    _STAGE_BTN_STYLE = """
-        QPushButton {
-            background-color: #2563eb;
-            color: white;
-            font-weight: bold;
-            padding: 5px 14px;
-            border-radius: 4px;
-            border: none;
-        }
-        QPushButton:hover { background-color: #1d4ed8; }
-        QPushButton:disabled { background-color: #374151; color: #6b7280; }
-    """
     _CONFIRM_BTN_STYLE = """
         QPushButton {
             background-color: #059669;
@@ -580,6 +688,12 @@ class FrequencyTuningUI(PhaseUIBase):
         checklist_scroll.setWidget(checklist)
         checklist_scroll.setFrameShape(QFrame.NoFrame)
         checklist_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        # A scroll viewport paints the desktop's window colour, which is a light
+        # strip under a light palette. Transparent lets the page's BG_DEEP show
+        # through. setWidget() turns autofill on for the content widget, so
+        # this has to come after it.
+        checklist_scroll.viewport().setAutoFillBackground(False)
+        checklist.setAutoFillBackground(False)
         main.addWidget(checklist_scroll, stretch=2)
 
         # Center: plot, then the two tuner-control panels side by side.
@@ -652,6 +766,7 @@ class FrequencyTuningUI(PhaseUIBase):
         frame.setStyleSheet(f"""
             QFrame {{
                 background-color: {BG_PANEL};
+                color: {TEXT_PRIMARY};
                 border: 1px solid {BORDER};
                 border-radius: {RADIUS_LG};
                 padding: 4px;
@@ -805,7 +920,7 @@ class FrequencyTuningUI(PhaseUIBase):
             title="④ Measure Pi Modes",
             description="Scan the cavity to find the 8π/9 and 7π/9 parasitic mode frequencies.",
             run_callback="on_run_stage_4",
-            run_label="▶ Run Stage 4",
+            run_label=STAGE4_RUN_LABEL,
             initially_enabled=False,
             extra_widgets=self._build_stage4_extra,
         )
@@ -855,7 +970,7 @@ class FrequencyTuningUI(PhaseUIBase):
         run_btn = self._register(
             f"stage{stage}_run_btn", QPushButton(run_label)
         )
-        run_btn.setStyleSheet(self._STAGE_BTN_STYLE)
+        run_btn.setStyleSheet(STAGE_RUN_BTN_STYLE)
         run_btn.setFixedHeight(28)
         run_btn.setEnabled(initially_enabled)
         self._connect(run_btn, run_callback)

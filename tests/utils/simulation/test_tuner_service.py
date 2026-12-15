@@ -86,10 +86,14 @@ class TestPiezoPVGroup:
                 assert hasattr(prop, "value")
                 assert hasattr(prop, "pvname")
 
-    def test_prerf_channel_statuses_default_to_not_tested(self, piezo_group):
-        """Pre-RF channel statuses should start in Not Tested state."""
-        assert piezo_group.prerf_cha_status.value == 2
-        assert piezo_group.prerf_chb_status.value == 2
+    def test_prerf_channel_statuses_default_to_fail(self, piezo_group):
+        """Channels start at Fail; production has no Not Tested state."""
+        for status in (
+            piezo_group.prerf_cha_status,
+            piezo_group.prerf_chb_status,
+        ):
+            assert status.value == 2
+            assert tuple(status.enum_strings) == ("Pass", "Warning", "Fail")
 
     @staticmethod
     def _enum_int(prop):
@@ -229,6 +233,39 @@ class TestPiezoPVGroup:
         assert piezo_group.capacitance_a.value == pytest.approx(25.3)
         assert piezo_group.capacitance_b.value == pytest.approx(24.8)
 
+    def test_withrf_enums_match_the_ioc(self, piezo_group):
+        """Enum strings as ACCL:L1B:0210:PZT served them on 2026-10-14."""
+        assert list(piezo_group.withrf_status.enum_strings) == [
+            "Pass",
+            "Warning",
+            "Fail",
+        ]
+        assert list(piezo_group.withrf_check_status.enum_strings) == [
+            "Crash",
+            "Complete",
+            "Running",
+        ]
+
+    @pytest.mark.asyncio
+    async def test_withrf_test_passes_and_writes_a_detune_gain(
+        self, piezo_group, mock_pvproperty_instance
+    ):
+        with patch(
+            "sc_linac_physics.utils.simulation.tuner_service.sleep",
+            new_callable=AsyncMock,
+        ):
+            await piezo_group.withrf_run_check.putter(
+                mock_pvproperty_instance, 1
+            )
+
+        assert piezo_group.withrf_status.value in (0, "Pass", b"Pass")
+        assert piezo_group.withrf_check_status.value in (
+            1,
+            "Complete",
+            b"Complete",
+        )
+        assert piezo_group.detunegain_new.value == pytest.approx(0.85)
+
     def test_piezo_properties_values(self, piezo_group):
         """Test piezo property values and types."""
         if hasattr(piezo_group, "voltage"):
@@ -266,6 +303,14 @@ def detune_cavity_group():
     cavity.detune = _RecordingChannel()
     cavity.detune_rfs = _RecordingChannel()
     cavity.detune_chirp = _RecordingChannel()
+
+    async def write_detune(real_hz, freq_offset=None):
+        # CavityPVGroup.write_detune with no rack: FREQ_OFFSET 0.
+        await cavity.detune.write(real_hz)
+        await cavity.detune_rfs.write(real_hz)
+        await cavity.detune_chirp.write(real_hz - (freq_offset or 0.0))
+
+    cavity.write_detune = write_detune
     return cavity
 
 
@@ -783,3 +828,153 @@ def pytest_runtest_teardown(item, nextitem):
 
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
+
+
+class TestMoveRunsAsTask:
+    @pytest.mark.asyncio
+    async def test_move_put_returns_before_the_move_finishes(
+        self, stepper_group
+    ):
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def slow_move(sign):
+            started.set()
+            await release.wait()
+
+        with patch.object(stepper_group, "move", side_effect=slow_move):
+            await stepper_group.move_pos.putter(None, 1)
+            assert stepper_group.motor_moving.value == "Moving"
+            await started.wait()
+            assert not stepper_group._move_task.done()
+            release.set()
+            await stepper_group._move_task
+
+    @pytest.mark.asyncio
+    async def test_second_move_ignored_while_moving(self, stepper_group):
+        stepper_group.log = Mock()
+        running = Mock()
+        running.done.return_value = False
+        stepper_group._move_task = running
+
+        with patch.object(stepper_group, "move", new_callable=AsyncMock) as mv:
+            await stepper_group.move_neg.putter(None, 1)
+
+        mv.assert_not_called()
+        assert stepper_group._move_task is running
+        stepper_group.log.warning.assert_called_once()
+
+    @pytest.mark.asyncio
+    async def test_concurrent_pos_and_neg_start_one_move(self, stepper_group):
+        """MOVE_POS and MOVE_NEG at once must not start opposing moves."""
+        stepper_group.log = Mock()
+        release = asyncio.Event()
+
+        async def slow_move(sign):
+            await release.wait()
+
+        real_write = stepper_group.motor_moving.write
+
+        async def yielding_write(*args, **kwargs):
+            # With subscribed clients, caproto's write yields while publishing.
+            await asyncio.sleep(0)
+            return await real_write(*args, **kwargs)
+
+        with (
+            patch.object(stepper_group, "move", side_effect=slow_move) as mv,
+            patch.object(
+                stepper_group.motor_moving, "write", side_effect=yielding_write
+            ),
+        ):
+            await asyncio.gather(
+                stepper_group.move_pos.putter(None, 1),
+                stepper_group.move_neg.putter(None, 1),
+            )
+            release.set()
+            await stepper_group._move_task
+        assert mv.call_count == 1
+
+
+class TestHLResponseCurve:
+    """H1/H2 cavities with a packaged curve move along it, not by SCALE."""
+
+    @staticmethod
+    def _hl_stepper(prefix="ACCL:L1B:H250:"):
+        cavity = Mock()
+        cavity.is_hl = True
+        cavity.prefix = prefix
+        cavity.detune = _RecordingChannel()
+        piezo = PiezoPVGroup("TEST:PZT:", cavity)
+        return StepperPVGroup(f"{prefix}STEP:", cavity, piezo), cavity
+
+    def test_slope_follows_the_curve(self):
+        from sc_linac_physics.utils.sc_linac.tuner_response import (
+            TunerResponse,
+        )
+
+        stepper, cavity = self._hl_stepper()
+        response = TunerResponse.for_cavity("ACCL:L1B:H250:")
+        for real_hz in (-650_000, -250_000, 0):
+            cavity.detune.value = real_hz
+            assert stepper._hz_per_microstep_now() == pytest.approx(
+                response.hz_per_microstep(real_hz)
+            )
+
+    def test_flat_zone_is_slower(self):
+        # H2 cav 5 has the strongest flat zone in the archive.
+        stepper, cavity = self._hl_stepper()
+        cavity.detune.value = -250_000
+        flat = stepper._hz_per_microstep_now()
+        cavity.detune.value = 0
+        assert flat < stepper._hz_per_microstep_now()
+
+    @pytest.mark.asyncio
+    async def test_scale_write_does_not_change_the_response(self):
+        stepper, cavity = self._hl_stepper()
+        cavity.detune.value = -100_000
+        before = stepper._hz_per_microstep_now()
+        await stepper.hz_per_microstep.write(1.0, verify_value=False)
+        assert stepper._hz_per_microstep_now() == before
+
+    def test_no_curve_falls_back_to_scale(self):
+        stepper, _ = self._hl_stepper(prefix="TEST:HL:")
+        assert stepper.response is None
+
+    @staticmethod
+    def _hl_stepper_that_moves(prefix="ACCL:L1B:H250:"):
+        """An HL stepper whose cavity records detune writes."""
+        stepper, cavity = TestHLResponseCurve._hl_stepper(prefix)
+
+        async def write_detune(real_hz, freq_offset=None):
+            await cavity.detune.write(real_hz)
+
+        cavity.write_detune = write_detune
+        return stepper, cavity
+
+    @pytest.mark.asyncio
+    async def test_move_across_bins_lands_the_same_at_any_velo(self):
+        """Copilot review on #480: each chunk used the slope at its start,
+        so a move crossing bins landed somewhere that depended on VELO."""
+        from sc_linac_physics.utils.sc_linac.tuner_response import (
+            TunerResponse,
+        )
+
+        response = TunerResponse.for_cavity("ACCL:L1B:H250:")
+        start, microsteps = -300_000.0, 2_000_000
+        expected = response.detune_at(response.position(start) + microsteps)
+        assert expected - start > 20_000  # crosses at least two 10 kHz bins
+
+        landed = []
+        for velo in (7_000, 450_000):
+            stepper, cavity = self._hl_stepper_that_moves()
+            cavity.detune.value = start
+            await stepper.step_des.write(microsteps)
+            await stepper.speed.write(velo)
+            with patch(
+                "sc_linac_physics.utils.simulation.tuner_service.sleep",
+                AsyncMock(),
+            ):
+                await stepper.move(1)
+            landed.append(cavity.detune.value)
+
+        assert landed == pytest.approx([expected, expected])

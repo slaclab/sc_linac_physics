@@ -4,11 +4,6 @@
 
 For how the auto-tune loop converges, its guards, and how it fails, see the explainer: [How auto-tune works](../explainers/auto_tune.md).
 
-Related in-source architecture docs:
-- `src/sc_linac_physics/applications/rf_commissioning/ARCHITECTURE.md`
-- `src/sc_linac_physics/applications/rf_commissioning/PHASE_WORKFLOW.md`
-- `src/sc_linac_physics/applications/rf_commissioning/COMPLETE_WORKFLOW_EXAMPLE.md`
-
 ## How to launch
 
 - Direct launcher: `sc-rf-comm`
@@ -26,10 +21,12 @@ For UI-only development without live EPICS, set `PYDM_DEFAULT_PROTOCOL=fake`.
 | 3 | `FREQUENCY_TUNING` | `frequency_tuning` | Frequency measurement and pi-mode map |
 | 4 | `CAVITY_CHAR` | `cavity_char` | RF cavity characterization (loaded Q, scale factor) |
 | 5 | `PIEZO_WITH_RF` | `piezo_with_rf` | Piezo testing with RF |
-| 6 | `HIGH_POWER_RAMP` | `high_power_ramp` | Initial high-power RF ramp |
-| 7 | `MP_PROCESSING` | `mp_processing` | Multipacting processing and quench tracking |
-| 8 | `ONE_HOUR_RUN` | `one_hour_run` | One-hour RF stability run |
-| 9 | `COMPLETE` | `complete` | Administrative sign-off and handoff |
+| 6 | `MP_PROCESSING` | `mp_processing` | Amplitude ramp with multipacting processing and quench tracking |
+| 7 | `ONE_HOUR_RUN` | `one_hour_run` | One-hour RF stability run |
+| 8 | `COMPLETE` | `complete` | Administrative sign-off and handoff |
+
+There is no separate high-power ramp phase: the amplitude is processed as
+it is raised.
 
 Phases are sequential. In normalized workflow validation, the previous phase must be `complete` (or explicitly `skipped`) before the next phase can start. In the current session helper (`CommissioningSession.can_run_phase`), the previous phase must be `complete`. `PIEZO_PRE_RF` is the only phase intentionally restartable at any time.
 
@@ -74,6 +71,32 @@ if result is not None:
     )
 ```
 
+Use the bare cryomodule ID, like `"02"` or `"H1"`, not `"CM02"`.
+`start_new_record` finds the linac with `get_linac_for_cryomodule`, which
+doesn't know `"CM02"`, so it raises `ValueError`.
+
+## Package layout
+
+| Path | Contents |
+|------|----------|
+| `models/` | Phase enum, record dataclasses, `PHASE_REGISTRY`, SQLite schema and repositories, and commissioning versions of the hardware classes, like `CommissioningPiezo` |
+| `phases/` | Phase logic: a module for each phase that has backend code (such as `piezo_pre_rf.py`), plus `phase_base.py`, `step_runner.py` and `cavity_setup.py` |
+| `services/` | `WorkflowService` |
+| `session_manager.py` | `CommissioningSession` |
+| `ui/controllers/` | Wire each phase tab to its phase code and to the session |
+| `ui/displays/` | One display per phase tab (MP Processing and One Hour Run are placeholders in `standard.py`), plus the Batch Piezo Pre-RF window |
+| `ui/container/` | Helpers for the main window: header, tab state, notes, loading and saving records |
+| `ui/builders/` | Shared widgets and styles the displays are built from |
+| `ui/*.py` | The main window (`multi_phase_screen.py`) and dialogs |
+
+Imports only go downward:
+
+- `phases/` and `services/` import from `models/` (and their own folder)
+- `session_manager.py` imports from `models/` and `services/`
+- `ui/` imports from `models/`, `phases/` and `session_manager.py`, but never from `services/`
+
+Nothing else in the package imports from `ui/`.
+
 ## Core components
 
 ### `CommissioningSession` (`session_manager.py`)
@@ -90,7 +113,8 @@ Legacy wide-record model containing:
 - Cavity identity (`linac`, `cryomodule`, `cavity_number`)
 - `current_phase` and per-phase `PhaseStatus`
 - Phase payload fields (`ssa_char`, `frequency_tuning`, etc.)
-- Append-only checkpoint history (`phase_history`)
+- Step checkpoints (`phase_history`), kept in memory only. They are never
+  saved: `RecordRepository.row_to_record` sets `phase_history=[]` on every load
 
 The normalized run/phase-instance tables are the source of truth for progression.
 `CommissioningRecord.current_phase` is retained for compatibility and reporting.
@@ -98,10 +122,17 @@ The normalized run/phase-instance tables are the source of truth for progression
 ### `WorkflowService` (`services/workflow_service.py`)
 
 Normalized orchestration layer for discrete phase attempts. Handles:
-- Prerequisite validation from phase-instance state
-- Attempt-numbered phase starts
-- Completion/failure transitions
-- Artifact and workflow-event writes
+- Checking the previous phase's latest attempt before letting a phase start
+- Starting attempts. Each start adds a new `commissioning_phase_instances` row with the next
+  `attempt_number`, and earlier attempts stay. Retrying after a failure is just another start.
+- Completing and failing. Completing an attempt moves `commissioning_runs.current_phase` on to
+  the next phase. Completing `COMPLETE` sets the run's `status` to `complete`. Failing an attempt
+  sets the run's `status` to `failed` and keeps `current_phase` on that phase.
+- Writing artifacts and workflow events (`phase_started`, `phase_completed`, `phase_failed`)
+
+Right now no code in `ui/` or `phases/` starts or completes `COMPLETE`, so no run reaches
+`status = complete` through the app yet. The plan is to complete it after a successful
+1-hour run.
 
 ## Database model (important tables)
 
@@ -142,7 +173,9 @@ Because measurements are appended in `measurement_history`, concurrent measureme
 
 - `COMPLETE` is administrative, not a technical measurement phase.
 - Normalized phase attempts preserve full rerun history and support artifact/event trails.
-- Import direction is enforced: `models -> phases -> services -> session_manager`.
+- Import direction is a convention, not enforced: `models -> phases -> services -> session_manager`.
+  `test_import_boundaries.py` only checks that modules inside the package don't import the package root.
 - `PIEZO_PRE_RF` is intentionally restartable because it has no high-power RF side effects.
-- UI defaults currently show the `PIEZO_PRE_RF` tab only; placeholder tabs for later
-  phases can be enabled in phase spec configuration.
+- The UI shows a tab for every phase that has a `record_attr` in `PHASE_REGISTRY`, which is every
+  phase except `COMPLETE`. `DEFAULT_BETA_VISIBLE_PHASES` in `ui/container/phase_specs.py` lists all
+  phases; pass `visible_phases` to `build_default_phase_specs` to show fewer.

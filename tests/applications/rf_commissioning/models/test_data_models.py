@@ -9,7 +9,6 @@ from sc_linac_physics.applications.rf_commissioning.models.data_models import (
     CommissioningPhase,
     CommissioningRecord,
     FrequencyTuningData,
-    HighPowerRampData,
     MPProcessingData,
     OneHourRunData,
     PHASE_REGISTRY,
@@ -36,7 +35,6 @@ class TestCommissioningPhase:
             CommissioningPhase.FREQUENCY_TUNING,
             CommissioningPhase.CAVITY_CHAR,
             CommissioningPhase.PIEZO_WITH_RF,
-            CommissioningPhase.HIGH_POWER_RAMP,
             CommissioningPhase.MP_PROCESSING,
             CommissioningPhase.ONE_HOUR_RUN,
             CommissioningPhase.COMPLETE,
@@ -109,12 +107,11 @@ class TestPhaseModels:
             amplifier_gain_b=1.2,
             detune_gain=0.9,
         )
-        high_power_initial = HighPowerRampData(
+        mp_processing = MPProcessingData(
             had_multipactor_event=True,
             field_emission_onset=14.0,
             max_amplitude_reached=16.0,
         )
-        mp_processing = MPProcessingData()
         mp_processing.add_quench(
             amplitude=15.2,
             timestamp=datetime(2026, 3, 20, 10, 0, 0),
@@ -130,7 +127,8 @@ class TestPhaseModels:
 
         assert cavity.is_complete is True
         assert piezo_rf.is_complete is True
-        assert high_power_initial.is_complete is True
+        assert mp_processing.is_complete is True
+        assert mp_processing.max_amplitude_reached == pytest.approx(16.0)
         assert mp_processing.quench_count == 2
         assert mp_processing.quench_intervals_seconds == [390.0]
         assert all(
@@ -160,6 +158,29 @@ class TestPhaseModels:
         assert (
             PiezoWithRFTest(
                 amplifier_gain_a=1.1, amplifier_gain_b=1.2, detune_gain=0.9
+            ).passed
+            is True
+        )
+
+    def test_cavity_char_out_of_tolerance_is_complete_but_not_passed(self):
+        for field in ("loaded_q_in_tolerance", "scale_factor_in_tolerance"):
+            model = CavityCharacterization(
+                loaded_q=3e7, scale_factor=2.5, **{field: False}
+            )
+            assert model.is_complete is True
+            assert model.passed is False
+
+    def test_cavity_char_unchecked_tolerance_keeps_passing(self):
+        # None: a record written before the tolerance fields existed.
+        model = CavityCharacterization(loaded_q=3e7, scale_factor=2.5)
+        assert model.loaded_q_in_tolerance is None
+        assert model.passed is True
+        assert (
+            CavityCharacterization(
+                loaded_q=3e7,
+                scale_factor=2.5,
+                loaded_q_in_tolerance=True,
+                scale_factor_in_tolerance=True,
             ).passed
             is True
         )
@@ -351,3 +372,31 @@ class TestSerializationAndRegistry:
         assert set(PHASE_REGISTRY) == set(CommissioningPhase)
         assert PHASE_REGISTRY[CommissioningPhase.COMPLETE].record_attr is None
         assert PHASE_REGISTRY[CommissioningPhase.COMPLETE].data_model is None
+
+
+class TestPiezoWithRFTestStatus:
+    def _complete(self, **kwargs):
+        return PiezoWithRFTest(
+            amplifier_gain_a=1.05,
+            amplifier_gain_b=0.98,
+            detune_gain=0.85,
+            **kwargs,
+        )
+
+    def test_pass_passes(self):
+        assert self._complete(rf_test_status="Pass").passed
+
+    def test_warning_is_complete_but_not_passed(self):
+        data = self._complete(rf_test_status="Warning")
+        assert data.is_complete
+        assert not data.passed
+
+    def test_new_fields_round_trip(self):
+        from sc_linac_physics.applications.rf_commissioning.models.serialization import (
+            deserialize_model,
+        )
+
+        data = self._complete(rf_test_status="Warning", detune_gain_pushed=True)
+        again = deserialize_model(PiezoWithRFTest, data.to_dict())
+        assert again.rf_test_status == "Warning"
+        assert again.detune_gain_pushed is True

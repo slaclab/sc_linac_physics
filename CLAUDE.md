@@ -3,14 +3,11 @@
 ## Commands
 
 ```bash
-# Run all tests
+# Run all tests (coverage is on by default; CI enforces 80%)
 pytest
 
 # Run a single test file
 pytest tests/test_cli.py -v
-
-# Run with coverage report (80% minimum enforced in CI)
-pytest --cov=sc_linac_physics --cov-report=term-missing
 
 # Lint
 flake8 . --count --max-complexity=10 --max-line-length=120 --show-source --statistics
@@ -24,16 +21,12 @@ pip install -e ".[dev,test]"
 ```
 
 Set `PYDM_DEFAULT_PROTOCOL=fake` to run UI code without live EPICS hardware.
+Run these in the env you installed into. `No module named pytest` means the
+wrong env, not a missing dependency.
 
 ## Documentation
 
-Full documentation lives in [`docs/`](docs/index.md):
-- [`docs/utils/linac_model.md`](docs/utils/linac_model.md) — hardware model, PV naming, all constants
-- [`docs/utils/shared_utilities.md`](docs/utils/shared_utilities.md) — EPICS `PV`/`PVBatch`, logger, Qt helpers
-- [`docs/applications/auto_setup.md`](docs/applications/auto_setup.md) — automated cavity turn-on
-- [`docs/applications/rf_commissioning.md`](docs/applications/rf_commissioning.md) — phase-gated acceptance workflow
-- [`docs/applications/q0.md`](docs/applications/q0.md), [`microphonics.md`](docs/applications/microphonics.md), [`quench_processing.md`](docs/applications/quench_processing.md), [`tuning.md`](docs/applications/tuning.md)
-- [`docs/displays/cavity_display.md`](docs/displays/cavity_display.md), [`srf_home.md`](docs/displays/srf_home.md)
+Full documentation lives in [`docs/`](docs/index.md).
 
 **Explainer vs. docs page.** An app's "how it works and why" lives in one
 place: an explainer in `docs/explainers/`, for the app or for a piece several
@@ -49,58 +42,9 @@ widget in `docs/explainers/widgets/`, linked on a line of its own, which the
 site shows inline. Why: prose diffs a reviewer can read, and the site's search
 and sidebar.
 
-See also `AGENTS.md` at the repo root for architectural conventions enforced across the codebase.
+## Architecture and testing
 
-## Architecture
-
-Controls, displays, and analysis tools for the SLAC SC Linac, built on PyDM/PyQt5 with EPICS (caproto/pyepics). Code lives in `src/sc_linac_physics/{applications,displays,cli,utils}`.
-
-### Linac Hardware Model (`utils/sc_linac/`)
-
-The full hierarchy is `Machine → Linac → Cryomodule → Rack → Cavity` (+ `SSA`, `StepperTuner`, `Piezo` per cavity). `linac_utils.py` defines cryomodule groupings (L0B–L4B), all EPICS PV naming conventions, and hardware constants. All applications build a module-level `Machine` subclass singleton (e.g., `SETUP_MACHINE`) at import time.
-
-### EPICS Integration (`utils/epics/`)
-
-Use `PV` (never raw `pyepics.PV`) — it adds retry/backoff, typed exceptions, and never returns `None`. For bulk reads across many cavities, use `PVBatch.get_values()`. PV objects are always lazily instantiated on first property access to avoid connecting to hardware at import time.
-
-Read archived data through `utils/archiver.py`, not `lcls_tools.common.data.archiver` (deprecated). Its timestamps are timezone-aware Pacific, and it reads naive inputs as Pacific.
-
-Platform-aware paths (log dirs, database dirs) live in `utils/platform_paths.py`.
-
-### Displays (`displays/`)
-
-All displays inherit from `pydm.Display`. They are launched either from `.ui` files or as Python classes. The `@display` decorator in `cli/launchers.py` registers them for the unified CLI and handles standalone vs. embedded modes.
-
-### Applications (`applications/`)
-
-Each major application follows a three-layer pattern:
-- `backend/` — business logic and EPICS communication, no Qt dependency
-- `frontend/` — PyQt5 widgets
-- `launcher/` — CLI entry point(s)
-
-### Hierarchical Setup (`applications/auto_setup/`)
-
-`SetupMachine` → `SetupLinac` → `SetupCryomodule` → `SetupCavity` mirrors the physical hierarchy. CLI commands at each level (`sc-setup-all`, `sc-setup-linac`, `sc-setup-cm`, `sc-setup-cav`) map to corresponding backend classes. Request flags (SSA cal, auto-tune, characterization, RF ramp) are EPICS PVs set by GUI/CLI before triggering start.
-
-### RF Commissioning (`applications/rf_commissioning/`)
-
-Nine-phase gated acceptance workflow (PIEZO_PRE_RF → SSA_CHAR → … → ONE_HOUR_RUN → COMPLETE). `CommissioningSession` is the application facade; `PhaseBase` is the abstract base for all phases; `WorkflowService` orchestrates normalized phase instances; `CommissioningDatabase` (SQLite) stores records with optimistic locking. See the three `.md` files inside `applications/rf_commissioning/` for detailed architecture docs.
-
-### Threading
-
-Long-running operations run on a daemon `threading.Thread` and report back through a `pyqtSignal`, which Qt delivers on the main thread. Don't add new `QThread` subclasses: ones that outlived their owner have crashed test workers (#307, #308). Avoid `ThreadPoolExecutor` for calls that can hang: its workers are joined at exit, so a stuck archiver call keeps the app open. `Worker(QThread)` in `utils/qt.py` and the heatmap's `FaultDataFetcher` are older code still to move. Never run blocking EPICS or archiver calls on the main Qt thread.
-
-### Logging
-
-`utils/logger.py` provides `custom_logger()` with rotating file handlers. Use `utils/platform_paths.py` to get the correct base log directory (`/home/physics/srf/logfiles` on Linux, `~/` on macOS).
-
-## Testing Notes
-
-- Headless Qt tests require `QT_QPA_PLATFORM=offscreen` (set automatically by `conftest.py` — no need to set it manually).
-- `conftest.py` redirects `/home/physics` to a temp directory so tests never write to real paths.
-- EPICS PVs are mocked via `unittest.mock`; no hardware connection is required.
-- `pytest-asyncio` is configured with `asyncio_mode = auto`.
-- The 80% coverage threshold is enforced by CI — check coverage before opening a PR.
+@AGENTS.md
 
 ## Scope and shipping
 
@@ -119,6 +63,27 @@ are exempt but should be their own PR, never mixed with logic changes.
 When a change is growing past the target mid-work, stop and propose a split
 rather than continuing.
 
+### Branches live in slaclab, not a fork
+
+Push branches to `slaclab/sc_linac_physics` (usually the `upstream` remote),
+not to a personal fork. Why: GitHub can only stack a PR on a branch in the
+same repo, and an open PR can't move off a fork. Stacking fork PRs meant
+closing and reopening them (#404 became #482). Merged branches are deleted
+automatically.
+
+### Stacked PRs are GitHub stacks
+
+Open a stack with `gh stack submit --remote upstream --open`, or link existing
+PRs with `gh stack link --remote upstream --open <PR>...` (install with
+`gh extension install github/gh-stack`). Without `--open` the PRs open as
+drafts. Each PR's base is the branch below it, so its diff shows only its own
+commits, and the stack map at the top of each PR shows the order. No "Stacked
+on #N" line or draft is needed. A PR in a stack merges only together with
+everything below it.
+
+A stack merges only with a straight history, so rebase onto `main` instead of
+merging `main` in. Auto-merge doesn't work on stacked PRs.
+
 ### Flag operator-visible changes
 
 If a change alters what a user sees or how an application behaves by default —
@@ -136,13 +101,22 @@ reimplementing, staging a rollout, deferring a migration — write down the
 reasoning, not just the outcome. A comment at the decision point is enough for
 small calls; anything architectural goes in `docs/`.
 
-### Write for the physicist reading it
+### Write for every audience reading it
 
-Two reviewers are auto-requested by `.github/CODEOWNERS`, and they read for
-different things. Sebastian reads software design — framework structure, phase
-sequencing, threading, persistence. Ryan reads machine behavior, and as area
-physicist they need to know exactly what the code commands the hardware to do
-and how it derives the numbers people act on.
+Several kinds of reader see this work, and each reads for something different:
+
+- **Software experts** read the design: framework structure, phase
+  sequencing, threading, persistence.
+- **Machine experts** read machine behavior. They need to know exactly what
+  the code commands the hardware to do, and how it derives the numbers people
+  act on.
+- **Operators** read what changes in what they see and run. They get the
+  `## Operator-visible` note and the `#srf-software` release note, not the
+  diff.
+
+The list is not exhaustive. `.github/CODEOWNERS` maps each area to its
+reviewers. Write so that any of these readers can follow without the author
+there to explain.
 
 #### Say what the code does. Do not explain what the hardware does.
 
@@ -157,8 +131,8 @@ Two categories, treated differently:
 
 **Derivable from this repo — assert it.** Which PV is written, in what units,
 in what order, what value, what the code branches on, where a constant lives.
-Checkable against the source by whoever is reading. This is most of what the
-area physicist actually needs.
+Checkable against the source by whoever is reading. This is most of what a
+machine expert actually needs.
 
 **A fact about the physical machine — cite it or flag it.** Why the hardware
 behaves that way, feedback bandwidths, what happens inside the cavity, the
@@ -194,9 +168,9 @@ naming and docstrings on phase logic over compact code.
 
 ### How to write it
 
-This governs PR descriptions, docs, and comments. The audience is a physicist
-and a manager, both reading between other things. Aim at what you would type in
-Slack, not at a technical report.
+This governs PR descriptions, docs, comments, and chat replies. The audience
+is any of the readers above, plus managers, all reading between other things.
+Aim at what you would type in Slack, not at a technical report.
 
 The failure mode runs backwards: the smallest PRs get the longest descriptions
 (#292: 66 lines of CI config, 580 words).
@@ -209,6 +183,14 @@ colors and buttons." Say what the reader should do. Short sentences — if one
 needs a comma to survive, split it. Hedge honestly ("my best guess is") rather
 than elaborately.
 
+**Short is not shorthand.** Machine experts read our comments: they read
+Python but don't build web services. Write whole sentences that say what
+happens and why it matters. Don't lean on software terms (an HTTP status
+like "a 200", "contract", which exception subclasses which). Don't write
+"same as `_foo`" without saying what `_foo` does. The test: could a machine
+expert follow it without opening another file? #383's "A 200 that isn't
+this CSV ... the same contract as _json" failed it.
+
 **Cut on sight.** Restating what the diff already shows. Explaining at length
 why a rejected alternative was rejected. Implementation detail nobody will act
 on. Empty template headings — delete the heading rather than writing "None
@@ -220,6 +202,9 @@ constants the reader can grep. No gloss needed. Jargon is the opposite: words
 that exist only in prose. Orthogonal, idempotent, invariant, semantics,
 pre-flight — none of them name anything in `src/`.
 The test is grep over identifiers, not taste.
+
+**People.** Refer to people by name or handle. Don't infer pronouns from a
+name, username, or role; use they/them unless you know.
 
 ## Conventions
 

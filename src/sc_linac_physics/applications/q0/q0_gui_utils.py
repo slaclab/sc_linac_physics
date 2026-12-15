@@ -1,4 +1,5 @@
 import json
+import math
 from datetime import datetime, timedelta
 from functools import partial
 from typing import Dict, Optional
@@ -12,7 +13,6 @@ from PyQt5.QtWidgets import (
     QLabel,
     QRadioButton,
 )
-from epics import caget, caput
 from pydm.widgets import PyDMLabel
 from requests import ConnectTimeout
 from urllib3.exceptions import ConnectTimeoutError
@@ -20,6 +20,11 @@ from urllib3.exceptions import ConnectTimeoutError
 from sc_linac_physics.applications.q0 import q0_utils
 from sc_linac_physics.applications.q0.q0_cavity import Q0Cavity
 from sc_linac_physics.applications.q0.q0_cryomodule import Q0Cryomodule
+from sc_linac_physics.utils.epics import (
+    PVConnectionError,
+    PVGetError,
+    PVPutError,
+)
 from sc_linac_physics.utils.qt import Worker, get_dimensions
 from sc_linac_physics.utils.sc_linac.linac_utils import CavityAbortError
 
@@ -31,6 +36,37 @@ DEFAULT_NUM_CAL_POINTS = 5
 DEFAULT_POST_RF_HEAT = 24
 DEFAULT_JT_START_DELTA = timedelta(hours=24)
 DEFAULT_LL_BUFFER_SIZE = 10
+
+# The errors a PV read or write can raise when the PV is disconnected or
+# the read or write fails. Q0Cryomodule's PV calls raise these instead of
+# returning None, and each worker reports them through its error signal.
+PV_ERRORS = (PVConnectionError, PVGetError, PVPutError)
+
+NO_CRYO_ACCESS = "Required cryo permissions not granted - call cryo ops"
+
+
+def format_q0(measurement) -> str:
+    """The official Q0 with its sigma, the linregress Q0 beside it, and a
+    warning when the two differ by more than q0_utils.FIT_SENSITIVE_SIGMAS
+    sigma (Q0Measurement.fit_sensitive).
+
+    The official Q0 is read first, so a ValueError from it still reaches the
+    caller. If only the linregress Q0 raises (calc_q0 refuses a non-positive
+    linregress heat load), the comparison reads "n/a" and has no flag.
+    """
+    fit = "siegel" if q0_utils.USE_SIEGELSLOPES else "linregress"
+    q0 = measurement.q0
+    sigma = measurement.q0_sigma
+    sigma_text = "n/a" if math.isnan(sigma) else f"{sigma:.1e}"
+    text = f"Q0 {q0:.2e} ± {sigma_text} ({fit})"
+    try:
+        q0_linregress = measurement.q0_linregress
+    except ValueError:
+        return text + " · linregress n/a"
+    text += f" · linregress {q0_linregress:.2e}"
+    if measurement.fit_sensitive:
+        text += " ⚠ fit-sensitive"
+    return text
 
 
 class CryoParamSetupWorker(Worker):
@@ -46,36 +82,19 @@ class CryoParamSetupWorker(Worker):
         self.jt_setpoint = jt_setpoint
 
     def run(self) -> None:
-        self.status.emit("Checking for required cryo permissions")
-        if caget(self.cryomodule.cryo_access_pv) != q0_utils.CRYO_ACCESS_VALUE:
-            self.error.emit(
-                "Required cryo permissions not granted - call cryo ops"
-            )
-            return
-
-        self.cryomodule.heater_power = self.heater_setpoint
-        self.cryomodule.jt_position = self.jt_setpoint
-        caput(self.cryomodule.jt_auto_select_pv, 1, wait=True)
-        self.finished.emit("Cryo setup for new reference parameters in ~1 hour")
-
-
-class CryoParamWorker(Worker):
-    def __init__(
-        self, cryomodule: Q0Cryomodule, start_time: datetime, end_time: datetime
-    ):
-        super().__init__()
-        self.cryomodule: Q0Cryomodule = cryomodule
-        self.start_time: datetime = start_time
-        self.end_time: datetime = end_time
-
-    def run(self) -> None:
         try:
-            self.status.emit("Getting new reference cryo parameters")
-            self.cryomodule.getRefValveParams(
-                start_time=self.start_time, end_time=self.end_time
+            self.status.emit("Checking for required cryo permissions")
+            if not self.cryomodule.cryo_access_granted:
+                self.error.emit(NO_CRYO_ACCESS)
+                return
+
+            self.cryomodule.heater_power = self.heater_setpoint
+            self.cryomodule.jt_position = self.jt_setpoint
+            self.cryomodule.select_jt_auto()
+            self.finished.emit(
+                "Cryo setup for new reference parameters in ~1 hour"
             )
-            self.finished.emit("New reference cryo params loaded")
-        except (CavityAbortError, q0_utils.Q0AbortError) as e:
+        except (CavityAbortError, q0_utils.Q0AbortError, *PV_ERRORS) as e:
             self.error.emit(str(e))
 
 
@@ -100,13 +119,10 @@ class RFWorker(Worker):
 
 class Q0Worker(RFWorker):
     def run(self) -> None:
-        if caget(self.cryomodule.cryo_access_pv) != q0_utils.CRYO_ACCESS_VALUE:
-            self.error.emit(
-                "Required cryo permissions not granted - call cryo ops"
-            )
-            return
-
         try:
+            if not self.cryomodule.cryo_access_granted:
+                self.error.emit(NO_CRYO_ACCESS)
+                return
             self.status.emit("Taking new Q0 Measurement")
             self.cryomodule.takeNewQ0Measurement(
                 desiredAmplitudes=self.desired_amplitudes,
@@ -114,21 +130,29 @@ class Q0Worker(RFWorker):
                 ll_drop=self.ll_drop,
             )
             self.finished.emit(
-                f"Recorded Q0: {self.cryomodule.q0_measurement.q0:.2e}"
+                f"Recorded {format_q0(self.cryomodule.q0_measurement)}"
             )
-        except (TypeError, CavityAbortError, q0_utils.Q0AbortError) as e:
+        # calc_q0 raises ValueError for a non-positive RF heat load or
+        # amplitude. Reaching the error signal is what shows the popup and
+        # runs cm.shut_off() (q0_gui.py connects both to it). DataError is
+        # a fit window set on the measurement or its calibration.
+        except (
+            TypeError,
+            ValueError,
+            q0_utils.DataError,
+            CavityAbortError,
+            q0_utils.Q0AbortError,
+            *PV_ERRORS,
+        ) as e:
             self.error.emit(str(e))
 
 
 class Q0SetupWorker(RFWorker):
     def run(self) -> None:
-        if caget(self.cryomodule.cryo_access_pv) != q0_utils.CRYO_ACCESS_VALUE:
-            self.error.emit(
-                "Required cryo permissions not granted - call cryo ops"
-            )
-            return
-
         try:
+            if not self.cryomodule.cryo_access_granted:
+                self.error.emit(NO_CRYO_ACCESS)
+                return
             self.status.emit(
                 f"CM{self.cryomodule.name} setting up for RF measurement"
             )
@@ -141,7 +165,7 @@ class Q0SetupWorker(RFWorker):
             self.finished.emit(
                 f"CM{self.cryomodule.name} ready for cavity ramp up"
             )
-        except (CavityAbortError, q0_utils.Q0AbortError) as e:
+        except (CavityAbortError, q0_utils.Q0AbortError, *PV_ERRORS) as e:
             self.error.emit(str(e))
 
 
@@ -160,7 +184,7 @@ class CavityRampWorker(Worker):
             self.finished.emit(
                 f"Cavity {self.cavity.number} ramped up to {self.des_amp}"
             )
-        except (CavityAbortError, q0_utils.Q0AbortError) as e:
+        except (CavityAbortError, q0_utils.Q0AbortError, *PV_ERRORS) as e:
             self.error.emit(str(e))
 
 
@@ -187,12 +211,10 @@ class CalibrationWorker(Worker):
         self.ll_drop = ll_drop
 
     def run(self) -> None:
-        if caget(self.cryomodule.cryo_access_pv) != q0_utils.CRYO_ACCESS_VALUE:
-            self.error.emit(
-                "Required cryo permissions not granted - call cryo ops"
-            )
-            return
         try:
+            if not self.cryomodule.cryo_access_granted:
+                self.error.emit(NO_CRYO_ACCESS)
+                return
             self.status.emit("Taking new calibration")
             self.cryomodule.take_new_calibration(
                 jt_search_start=self.jt_search_start,
@@ -209,6 +231,7 @@ class CalibrationWorker(Worker):
             ConnectTimeout,
             q0_utils.CryoError,
             q0_utils.Q0AbortError,
+            *PV_ERRORS,
         ) as e:
             self.error.emit(str(e))
 
@@ -297,8 +320,8 @@ class Q0Options(QObject):
         self.cryomodule.load_q0_measurement(time_stamp=timestamp)
         self.q0_loaded_signal.emit(
             f"Loaded q0 measurement for"
-            f" CM{self.cryomodule.name} from {timestamp}"
-            f" with q0 {self.cryomodule.q0_measurement.q0:.2e}"
+            f" CM{self.cryomodule.name} from {timestamp}:"
+            f" {format_q0(self.cryomodule.q0_measurement)}"
         )
 
 

@@ -11,6 +11,9 @@ from sc_linac_physics.applications.rf_commissioning.models.data_models import (
     FrequencyTuningData,
     PhaseCheckpoint,
 )
+from sc_linac_physics.applications.rf_commissioning.phases import (
+    cavity_setup,
+)
 from sc_linac_physics.applications.rf_commissioning.phases.frequency_tuning import (
     FrequencyTuningPhase,
 )
@@ -26,8 +29,12 @@ from sc_linac_physics.applications.rf_commissioning.ui.builders.stage_status imp
     COLD_LANDING_TOOLTIP_SET,
     PUSH_DF_COLD_ATTENTION,
     PUSH_DF_COLD_NEUTRAL,
+    STAGE4_RERUN_LABEL,
+    STAGE4_RUN_LABEL,
     STAGE_CARD_STYLE_IDLE,
     STAGE_CARD_STYLE_RUNNING,
+    STAGE_RERUN_BTN_STYLE,
+    STAGE_RUN_BTN_STYLE,
     STAGE_STATUS_DONE,
     STAGE_STATUS_FAILED,
     STAGE_STATUS_NOT_STARTED,
@@ -45,8 +52,16 @@ from sc_linac_physics.applications.rf_commissioning.ui.step_labels import (
 )
 from sc_linac_physics.applications.rf_commissioning.ui.controllers.piezo_pre_rf_pv import (
     apply_pv_mapping,
+    cryomodule_key,
     format_pv_update_message,
     resolve_cavity_selection,
+)
+from sc_linac_physics.applications.rf_commissioning.models.commissioning_machine import (
+    get_commissioning_machine,
+)
+from sc_linac_physics.applications.rf_commissioning.ui.controllers.cavity_hold import (
+    CavityHold,
+    refusal_message,
 )
 from sc_linac_physics.utils.sc_linac.linac import Machine
 
@@ -97,6 +112,8 @@ class FrequencyTuningController(QObject):
     _df_cold_committed_signal = pyqtSignal()
     hz_per_step_updated = pyqtSignal(float)
     _stage_done = pyqtSignal(int)  # 1, 2, 3, or 4 (=finalize)
+    # (LastSetupResult or None, error text) from the CALTS/CALSTAT read.
+    _last_ssa_cal_read = pyqtSignal(object, str)
 
     def __init__(self, view, session: CommissioningSession) -> None:
         super().__init__()
@@ -112,18 +129,22 @@ class FrequencyTuningController(QObject):
         self.phase: FrequencyTuningPhase | None = None
         self.machine: Machine | None = None
         self._cavity = None
+        # Held from Stage 1 until the phase completes, fails or is aborted,
+        # or this tab selects another cavity, so no other tab starts on it.
+        self._cavity_hold = CavityHold("the Frequency Tuning tab")
 
         self._paused = False
         self._steps: list[str] = []
         self._finalize_after_run: bool = False
         self._phase_started: bool = False
+        # The last step that did not succeed, and why, for on_phase_failed.
+        self._failed_step: str | None = None
+        self._last_step_message = ""
         self._df_cold_hz: float | None = None
         self._active_phase_instance_id: int | None = None
 
         self._current_stage: int = 0
         self._stage_running: bool = False
-        self._hz_est_total_steps: float = 0.0
-        self._hz_est_total_hz: float = 0.0
         self._net_steps: int = 0
         self._tune_step_data: dict = {}
         self._probe_stage_confirmed: bool = False
@@ -137,6 +158,12 @@ class FrequencyTuningController(QObject):
 
         self.phase_run_finished.connect(self._on_phase_run_finished)
         self._stage_done.connect(self._on_stage_done)
+        self._last_ssa_cal_read.connect(self._on_last_ssa_cal_read)
+        # (cm, cav, operator) while the last SSA calibration is being read.
+        self._pending_stage1: tuple | None = None
+        # True while a Stage 1 press holds a cavity this tab did not hold
+        # before it. A press that never starts the stage releases it.
+        self._stage1_new_claim = False
 
     # ------------------------------------------------------------------
     # PV wiring
@@ -158,8 +185,19 @@ class FrequencyTuningController(QObject):
             return
 
         try:
-            cm, cav = int(cryomodule), int(cavity_number)
+            cm, cav = cryomodule_key(cryomodule), int(cavity_number)
             cavity = self._get_machine_cavity(cm, cav)
+            if self._stage_running and cavity is not self._cavity:
+                # on_abort() sets abort_flag on self._cavity, so it stays the
+                # cavity being tuned until the stage ends.
+                self.view.log_message(
+                    f"Cavity selection changed during a stage; this panel "
+                    f"stays on {self._cavity} until the stage ends"
+                )
+                return
+            if cavity is not self._cavity:
+                # No stage is running here (the guard above returned).
+                self._cavity_hold.release()
             self._cavity = cavity
             self._step_signed_pv_obj = None
             self._apply_stepper_pv_mapping(cavity)
@@ -168,6 +206,12 @@ class FrequencyTuningController(QObject):
             )
         except Exception as exc:
             self.view.log_message(f"Error setting PVs: {exc}")
+            if not self._stage_running:
+                # Leaving the last good cavity cached would let Left/Right,
+                # Save Cold Landing Frequency and Push → Scale write to it
+                # while the header names another.
+                self._cavity = None
+                self._step_signed_pv_obj = None
 
     def _apply_stepper_pv_mapping(self, cavity) -> None:
         stepper = cavity.stepper_tuner
@@ -188,9 +232,8 @@ class FrequencyTuningController(QObject):
             # Drive level is read-only here — drive_level_readback is a
             # PyDMLabel, shown next to a static "expect
             # SAFE_PULSED_DRIVE_LEVEL" hint, with no widget that writes it.
-            # Requested by @hmarts9 in review of PR #270; see
-            # FrequencyTuningUI._build_piezo_settings in
-            # ui/builders/phase_builders.py for what prompted it.
+            # Requested in review of PR #270, so operators can see piezo mode
+            # and drive level while moving the stepper by hand.
             ("piezo_enable_stat_readback", piezo.enable_stat_pv),
             ("piezo_enable_ctrl", piezo.enable_pv),
             ("piezo_mode_stat_readback", piezo.feedback_stat_pv),
@@ -201,10 +244,11 @@ class FrequencyTuningController(QObject):
                 pv_map[getattr(self.view, widget_name)] = pv_addr
         apply_pv_mapping(pv_map)
 
-    def _get_machine_cavity(self, cm: int, cav: int):
+    def _get_machine_cavity(self, cm: str, cav: int):
+        """cm is a Machine.cryomodules key: "01".."35", "H1" or "H2"."""
         if not self.machine:
-            self.machine = Machine()
-        return self.machine.cryomodules[f"{cm:02d}"].cavities[cav]
+            self.machine = get_commissioning_machine()
+        return self.machine.cryomodules[cm].cavities[cav]
 
     # ------------------------------------------------------------------
     # Public stage entry points
@@ -233,7 +277,7 @@ class FrequencyTuningController(QObject):
 
         target = self._resolve_target()
         if target is None:
-            self._set_stage_status_not_started(1)
+            self._abandon_stage1()
             return
 
         cavity_name, cm, cav = target
@@ -243,10 +287,41 @@ class FrequencyTuningController(QObject):
         self.view.clear_results()
         self.view.reset_plot()
         self._df_cold_hz = None
-        self._hz_est_total_steps = 0.0
-        self._hz_est_total_hz = 0.0
         self._net_steps = 0
 
+        try:
+            cavity = self._get_machine_cavity(cm, cav)
+        except Exception as exc:
+            self._abandon_stage1()
+            self.view.show_error(f"Failed to start Stage 1: {exc}")
+            return
+        self._pending_stage1 = (cm, cav, operator)
+        Thread(
+            target=lambda: self._read_last_ssa_calibration(cavity),
+            daemon=True,
+        ).start()
+
+    def _read_last_ssa_calibration(self, cavity) -> None:
+        """Runs on a daemon thread: CALTS and CALSTAT are EPICS reads."""
+        try:
+            last = cavity_setup.last_ssa_calibration(cavity)
+        except Exception as exc:
+            self._last_ssa_cal_read.emit(None, str(exc))
+            return
+        self._last_ssa_cal_read.emit(last, "")
+
+    def _on_last_ssa_cal_read(self, last, error: str) -> None:
+        """Back on the GUI thread: decide on the SSA calibration, then run."""
+        if self._pending_stage1 is None:
+            return
+        cm, cav, operator = self._pending_stage1
+        self._pending_stage1 = None
+        decision = self._decide_ssa_calibration(last, error, operator)
+        if decision is None:
+            self._abandon_stage1()
+            self.view.log_message("Stage 1 cancelled")
+            return
+        kept, skipped_by = decision
         try:
             self._start_stage(
                 stage=1,
@@ -255,13 +330,68 @@ class FrequencyTuningController(QObject):
                 cm=cm,
                 cav=cav,
                 operator=operator,
+                extra_parameters={
+                    "kept_ssa_calibration": kept,
+                    "ssa_calibration_skipped_by": skipped_by,
+                },
             )
         except Exception as exc:
             import traceback
 
-            self._set_stage_status_not_started(1)
+            self._abandon_stage1()
             self.view.show_error(f"Failed to start Stage 1: {exc}")
             self.view.log_message(f"Traceback: {traceback.format_exc()}")
+            return
+        if self._stage_running:
+            self._stage1_new_claim = False
+        else:
+            # _start_stage refused (gated phase, prerequisites) and said why.
+            self._abandon_stage1()
+
+    def _abandon_stage1(self) -> None:
+        """A Stage 1 press that will not start: undo what the press did.
+
+        Shows the stage as not started, and frees the cavity if this press
+        is what claimed it. A hold from an earlier stage stays.
+        """
+        self._set_stage_status_not_started(1)
+        if self._stage1_new_claim:
+            self._cavity_hold.release()
+        self._stage1_new_claim = False
+
+    def _claim_for_stage1(self, cm: str, cav: int) -> bool:
+        """Claim the cavity before Stage 1 loads its record.
+
+        start_new_record replaces the session's active record, so a press
+        that another tab's claim refuses must stop before it.
+        """
+        try:
+            cavity = self._get_machine_cavity(cm, cav)
+        except Exception as exc:
+            self.view.show_error(f"Failed to start Stage 1: {exc}")
+            return False
+        newly_claimed = not self._cavity_hold.holds(cavity)
+        if not self._cavity_hold.take(cavity):
+            self.view.show_error(refusal_message(cavity))
+            return False
+        self._stage1_new_claim = newly_claimed
+        return True
+
+    def _decide_ssa_calibration(self, last, error: str, operator: str):
+        """Return (kept, skipped_by), or None if the operator cancelled.
+
+        The same rule as cavity char: cavity_setup.decide_ssa_calibration.
+        """
+        if last is None:
+            self.view.log_message(
+                f"Could not read the last SSA calibration ({error}); "
+                "calibrating"
+            )
+        return cavity_setup.decide_ssa_calibration(
+            last,
+            operator,
+            lambda text: self.view.ask_rerun_ssa_calibration(text),
+        )
 
     def run_stage_2(self) -> None:
         """Probe stepper direction to measure Hz/step."""
@@ -290,6 +420,8 @@ class FrequencyTuningController(QObject):
         self._current_stage = 2
         self._steps = list(_STAGE2_STEPS)
         self._finalize_after_run = False
+        if not self._take_cavity():
+            return
         self._set_stage_running_ui(2)
         QTimer.singleShot(100, self._run_phase_in_background)
 
@@ -319,6 +451,8 @@ class FrequencyTuningController(QObject):
         self._current_stage = 3
         self._steps = list(_STAGE3_STEPS)
         self._finalize_after_run = False
+        if not self._take_cavity():
+            return
         self._set_stage_running_ui(3)
         QTimer.singleShot(100, self._run_phase_in_background)
 
@@ -342,6 +476,8 @@ class FrequencyTuningController(QObject):
         self._current_stage = 4
         self._steps = list(_STAGE4_STEPS)
         self._finalize_after_run = False
+        if not self._take_cavity():
+            return
         self._set_stage_running_ui(4)
         QTimer.singleShot(100, self._run_phase_in_background)
 
@@ -355,12 +491,10 @@ class FrequencyTuningController(QObject):
         self._current_stage = 5
         self._steps = list(_STAGE4_FINALIZE_STEPS)
         self._finalize_after_run = True
+        if not self._take_cavity():
+            return
         self._set_stage_running_ui(None)
         QTimer.singleShot(100, self._run_phase_in_background)
-
-    def on_confirm_and_tune(self) -> None:
-        """Backward-compat alias → run_stage_3."""
-        self.run_stage_3()
 
     def _check_data_prerequisites(self, stage: int) -> bool:
         """Check that data recorded by previous stages is available.
@@ -403,11 +537,14 @@ class FrequencyTuningController(QObject):
             return None
 
         try:
-            cm, cav = int(cryomodule), int(cavity_number)
+            cm, cav = cryomodule_key(cryomodule), int(cavity_number)
         except ValueError:
             self.view.show_error(
                 f"Invalid cavity selection: CM={cryomodule} Cav={cavity_number}"
             )
+            return None
+
+        if not self._claim_for_stage1(cm, cav):
             return None
 
         try:
@@ -426,20 +563,24 @@ class FrequencyTuningController(QObject):
             self.view.log_message(f"Traceback: {traceback.format_exc()}")
             return None
 
-        return f"CM{cm:02d}_CAV{cav}", cm, cav
+        return f"CM{cm}_CAV{cav}", cm, cav
 
     def _start_stage(
         self,
         stage: int,
         steps: list[str],
         finalize: bool,
-        cm: int,
+        cm: str,
         cav: int,
         operator: str,
+        extra_parameters: dict | None = None,
     ) -> None:
-        self.update_pv_addresses(f"{cm:02d}", str(cav))
+        self.update_pv_addresses(cm, str(cav))
         cavity = self._get_machine_cavity(cm, cav)
         self._cavity = cavity
+        held_before = self._cavity_hold.holds(cavity)
+        if not self._take_cavity():
+            return
 
         record = self.session.get_active_record()
         record_id = self.session.get_active_record_id()
@@ -449,6 +590,8 @@ class FrequencyTuningController(QObject):
             CommissioningPhase.FREQUENCY_TUNING
         )
         if not can_run:
+            if not held_before:
+                self._cavity_hold.release()
             self.view.show_error(f"Cannot run frequency tuning phase: {reason}")
             return
 
@@ -463,7 +606,7 @@ class FrequencyTuningController(QObject):
         self.context = PhaseContext(
             record=record,
             operator=operator,
-            parameters={"cavity": cavity},
+            parameters={"cavity": cavity, **(extra_parameters or {})},
             phase_instance_id=self._active_phase_instance_id,
             run_intent="commissioning",
         )
@@ -473,6 +616,8 @@ class FrequencyTuningController(QObject):
 
         is_valid, message = self.phase.validate_prerequisites()
         if not is_valid:
+            if not held_before:
+                self._cavity_hold.release()
             self.view.show_error(f"Prerequisites not met: {message}")
             return
 
@@ -535,6 +680,13 @@ class FrequencyTuningController(QObject):
         if desc is not None:
             desc.setVisible(visible)
 
+    def _take_cavity(self) -> bool:
+        """Claim the cavity for this tab. False, with an error, if taken."""
+        if self._cavity is None or self._cavity_hold.take(self._cavity):
+            return True
+        self.view.show_error(refusal_message(self._cavity))
+        return False
+
     def _set_stage_running_ui(self, stage: int | None) -> None:
         self._stage_running = True
         if stage is not None:
@@ -570,6 +722,16 @@ class FrequencyTuningController(QObject):
         if btn is not None:
             btn.setEnabled(not success)
 
+    def _show_stage4_as_rerun(self, rerun: bool) -> None:
+        """Switch the Stage 4 button between "Run" and the muted "Re-run"."""
+        btn = getattr(self.view, "stage4_run_btn", None)
+        if btn is None:
+            return
+        btn.setText(STAGE4_RERUN_LABEL if rerun else STAGE4_RUN_LABEL)
+        btn.setStyleSheet(
+            STAGE_RERUN_BTN_STYLE if rerun else STAGE_RUN_BTN_STYLE
+        )
+
     def _enable_stage_btn(self, stage: int) -> None:
         btn = getattr(self.view, f"stage{stage}_run_btn", None)
         if btn is not None:
@@ -595,6 +757,9 @@ class FrequencyTuningController(QObject):
         if self._cavity is not None:
             try:
                 self._cavity.stepper_tuner.abort_flag = False
+                # Cavity.check_abort() reads this one: the SSA calibration in
+                # stage 1 and the chirp setup stop on it.
+                self._cavity.abort_flag = False
             except Exception:
                 pass
         speed_spinbox = getattr(self.view, "speed_spinbox", None)
@@ -623,6 +788,7 @@ class FrequencyTuningController(QObject):
         self.context.parameters["status_update_callback"] = (
             lambda msg: self._log_signal.emit(msg)
         )
+        self._ensure_open_phase_instance()
         finalize = self._finalize_after_run
         steps = list(self._steps)
         current_stage = self._current_stage
@@ -637,10 +803,15 @@ class FrequencyTuningController(QObject):
                     if not self._check_pause_and_abort():
                         return
 
+                    self._failed_step = None
+                    self._last_step_message = ""
                     success = self._execute_single_step(step_name)
                     if not success:
+                        self._failed_step = step_name
                         self.phase_run_finished.emit(
-                            False, f"Step failed: {_step_label(step_name)}"
+                            False,
+                            self._last_step_message
+                            or f"Step failed: {_step_label(step_name)}",
                         )
                         return
 
@@ -685,7 +856,11 @@ class FrequencyTuningController(QObject):
             _STAGE_COLD_LANDING,
             {"df_cold_hz": self._df_cold_hz},
         )
-        self._persist_df_cold_to_record()
+        # Always save, even when the detune is already on the record: Stage 1
+        # also replaced record.ssa_char or noted a kept calibration, and
+        # closing now must not lose that.
+        self._apply_df_cold_to_record()
+        saved = self._save_record_after_stage1() and saved
         self._set_stage_done_ui(1, success=saved)
         if not saved:
             return
@@ -701,11 +876,6 @@ class FrequencyTuningController(QObject):
 
     def _on_stage2_done(self) -> None:
         signed_hz = self.phase._hz_per_microstep or 0.0
-
-        probe_steps = float(getattr(self.phase.limits, "probe_steps", 0))
-        if probe_steps > 0 and abs(signed_hz) > 0:
-            self._hz_est_total_steps = probe_steps
-            self._hz_est_total_hz = abs(signed_hz) * probe_steps
 
         self._pending_stage2_data = {
             "hz_per_microstep": signed_hz,
@@ -824,6 +994,7 @@ class FrequencyTuningController(QObject):
         # Stage 4 (FSCAN) is repeatable — re-enable so the operator can re-scan
         # if the first result looked noisy or failed partway through.
         self._enable_stage_btn(4)
+        self._show_stage4_as_rerun(True)
 
         self._update_partial_results()
         if hasattr(self.view, "local_phase_status"):
@@ -841,6 +1012,20 @@ class FrequencyTuningController(QObject):
         # the operator wants to re-scan with different results.
         self.confirm_and_save()
 
+    def _save_record_after_stage1(self) -> bool:
+        """Save the active record; False (and logged) if that failed."""
+        try:
+            if self.session.save_active_record():
+                return True
+            error = "save_active_record returned False"
+        except Exception as exc:
+            error = str(exc)
+        self.view.log_message(
+            f"✗ Could not save the SSA calibration result to the record: "
+            f"{error}. Re-run Stage 1."
+        )
+        return False
+
     def _persist_df_cold_to_record(self) -> None:
         """Write the cold-landing detune onto the record and save it.
 
@@ -851,23 +1036,29 @@ class FrequencyTuningController(QObject):
         frequency recorded in history but invisible to the phase, and stage 2
         failed with "Cold landing frequency was not recorded".
         """
-        if self._df_cold_hz is None:
-            return
-        record = self.session.get_active_record()
-        if record is None:
-            return
-        existing = getattr(record.frequency_tuning, "df_cold_hz", None)
-        if existing == self._df_cold_hz:
-            return  # already durable; don't bump the record version for nothing
         try:
-            data = record.frequency_tuning or FrequencyTuningData()
-            data.df_cold_hz = self._df_cold_hz
-            record.frequency_tuning = data
-            self.session.save_active_record()
+            # Unchanged: already durable; don't bump the record version.
+            if self._apply_df_cold_to_record():
+                self.session.save_active_record()
         except Exception as exc:
             self._log_signal.emit(
                 f"Warning: could not persist cold landing to record: {exc}"
             )
+
+    def _apply_df_cold_to_record(self) -> bool:
+        """Put _df_cold_hz on record.frequency_tuning; True if it changed."""
+        if self._df_cold_hz is None:
+            return False
+        record = self.session.get_active_record()
+        if record is None:
+            return False
+        existing = getattr(record.frequency_tuning, "df_cold_hz", None)
+        if existing == self._df_cold_hz:
+            return False
+        data = record.frequency_tuning or FrequencyTuningData()
+        data.df_cold_hz = self._df_cold_hz
+        record.frequency_tuning = data
+        return True
 
     def _update_partial_results(self) -> None:
         """Populate Stored Data panel with whatever fields are known so far."""
@@ -881,14 +1072,6 @@ class FrequencyTuningController(QObject):
         )
         if hasattr(self.view, "_update_local_results"):
             self.view._update_local_results(partial)
-
-    def _on_hz_chunk_update(self, steps: int, hz_delta: float) -> None:
-        """Called from background thread after each tuning move."""
-        if steps > 0 and hz_delta > 0:
-            self._hz_est_total_steps += steps
-            self._hz_est_total_hz += hz_delta
-            new_est = self._hz_est_total_hz / self._hz_est_total_steps
-            self.hz_per_step_updated.emit(new_est)
 
     # ------------------------------------------------------------------
     # Step execution
@@ -923,6 +1106,7 @@ class FrequencyTuningController(QObject):
             try:
                 result = self.phase.execute_step(step_name)
                 self._create_step_checkpoint(step_name, result)
+                self._last_step_message = result.message
 
                 if result.result in (PhaseResult.SUCCESS, PhaseResult.SKIP):
                     self._resolve_log_signal.emit(
@@ -954,6 +1138,7 @@ class FrequencyTuningController(QObject):
                 return False
 
             except Exception as exc:
+                self._last_step_message = f"{step_name}: {exc}"
                 retry_count += 1
                 if retry_count < max_retries:
                     self._log_signal.emit(
@@ -1077,9 +1262,46 @@ class FrequencyTuningController(QObject):
                 return instance.get("id")
         return None
 
+    def _ensure_open_phase_instance(self) -> None:
+        """Make sure a frequency tuning attempt is open before a stage runs.
+
+        A failed stage marks the attempt that Stage 1 opened as failed
+        (on_phase_failed). The operator can still retry Stages 2-4 and
+        Confirm & Save after that, but with no open attempt, on_phase_completed
+        has nothing to mark complete and the tab stays "Failed" after a
+        successful Stage 4. So: reuse an attempt still in progress (one left
+        by an earlier session), else start a new one. Attempt 1 keeps its
+        failure, and the new attempt carries the result.
+
+        Looked up from the active record every time, not taken from the cached
+        _active_phase_instance_id: after switching cavities that id can belong
+        to the previous record, and completing it would leave this record's
+        attempt in progress. Stage 1's own fresh attempt is found by the same
+        lookup.
+        """
+        try:
+            if self.session.get_active_record_id() is None:
+                return
+            instance_id = self._find_open_phase_instance_id()
+            if instance_id is None:
+                phase_start = self.session.start_active_phase_instance(
+                    CommissioningPhase.FREQUENCY_TUNING,
+                    operator=self._get_operator(),
+                )
+                if phase_start is not None:
+                    instance_id = phase_start.phase_instance_id
+        except Exception as exc:
+            self.view.log_message(
+                f"Warning: could not open a frequency tuning attempt: {exc}"
+            )
+            return
+        self._active_phase_instance_id = instance_id
+        self.context.phase_instance_id = instance_id
+
     def on_phase_completed(self) -> None:
         self._paused = False
         self._clear_running_ui()
+        self._cavity_hold.release()
         self.view.log_message("Frequency tuning completed and saved")
         if hasattr(self.view, "local_phase_status"):
             self.view.local_phase_status.setText("COMPLETED")
@@ -1125,6 +1347,7 @@ class FrequencyTuningController(QObject):
     def on_phase_failed(self, error_msg: str) -> None:
         self._paused = False
         self._clear_running_ui()
+        self._cavity_hold.release()
         self.view.log_message(f"✗ Stage failed — {error_msg}")
         if hasattr(self.view, "local_phase_status"):
             self.view.local_phase_status.setText("FAILED")
@@ -1133,12 +1356,25 @@ class FrequencyTuningController(QObject):
         if self._current_stage in (1, 2, 3):
             self._set_stage_done_ui(self._current_stage, success=False)
 
+        # A check_state step refusing to start (motor busy, DF_COLD not
+        # saved, ...) is a gate before the stage's stepper motion, not a
+        # failed measurement. It leaves the attempt in progress, so the
+        # retry continues the same attempt (_ensure_open_phase_instance finds
+        # it) and the history does not show a failure for a missed button.
+        # The reason stays in the activity log above.
+        refused = self._failed_step in {
+            "check_state_for_stage_2",
+            "check_state_for_stage_3",
+            "check_state_for_stage_4",
+        }
+        self._failed_step = None  # so a later failure isn't read as this one
+
         try:
             if self.phase:
                 self.phase.finalize_phase()
             if self.session.save_active_record():
                 self.view.log_message("Partial results saved")
-            if self._active_phase_instance_id is not None:
+            if self._active_phase_instance_id is not None and not refused:
                 snapshot = None
                 if self.context and self.context.record.frequency_tuning:
                     snapshot = self.context.record.frequency_tuning.to_dict()
@@ -1158,12 +1394,7 @@ class FrequencyTuningController(QObject):
         finally:
             self._active_phase_instance_id = None
 
-        _check_state_failures = {
-            f"Step failed: {_step_label('check_state_for_stage_2')}",
-            f"Step failed: {_step_label('check_state_for_stage_3')}",
-            f"Step failed: {_step_label('check_state_for_stage_4')}",
-        }
-        if error_msg not in _check_state_failures:
+        if not refused:
             self.view.show_error(f"Frequency tuning failed: {error_msg}")
 
     # ------------------------------------------------------------------
@@ -1180,6 +1411,9 @@ class FrequencyTuningController(QObject):
         if self._cavity is not None:
             try:
                 self._cavity.stepper_tuner.abort_flag = True
+                # On its next check_abort() the cavity turns RF off and
+                # raises CavityAbortError.
+                self._cavity.abort_flag = True
             except Exception:
                 pass
 
@@ -1505,6 +1739,11 @@ class FrequencyTuningController(QObject):
             btn = getattr(self.view, f"stage{stage}_run_btn", None)
             if btn is not None:
                 btn.setEnabled(stage == 1)
+        self._show_stage4_as_rerun(False)
+
+        # The attempt belonged to the record being left; the next stage looks
+        # up this record's own (_ensure_open_phase_instance).
+        self._active_phase_instance_id = None
 
         spinbox = getattr(self.view, "hz_per_step_spinbox", None)
         if spinbox is not None:
@@ -1521,8 +1760,6 @@ class FrequencyTuningController(QObject):
         self.context = None
         self._phase_started = False
         self._df_cold_hz = None
-        self._hz_est_total_steps = 0.0
-        self._hz_est_total_hz = 0.0
         self._net_steps = 0
         self._tune_step_data = {}
         self._probe_stage_confirmed = False
@@ -1580,7 +1817,7 @@ class FrequencyTuningController(QObject):
     def _rebuild_phase_context(self, record) -> None:
         """Reconstruct phase + context from record so stages 2/3 can run."""
         try:
-            cm = int(record.cryomodule)
+            cm = cryomodule_key(record.cryomodule)
             cav = int(record.cavity_number)
             cavity = self._get_machine_cavity(cm, cav)
             self._cavity = cavity
@@ -1607,12 +1844,6 @@ class FrequencyTuningController(QObject):
 
         if self.phase is not None and signed_hz:
             self.phase._hz_per_microstep = signed_hz
-
-        if abs(signed_hz) > 0 and self.phase is not None:
-            probe_steps = float(getattr(self.phase.limits, "probe_steps", 0))
-            if probe_steps > 0:
-                self._hz_est_total_steps = probe_steps
-                self._hz_est_total_hz = abs(signed_hz) * probe_steps
 
         spinbox = getattr(self.view, "hz_per_step_spinbox", None)
         if spinbox is not None and signed_hz:
@@ -1645,6 +1876,7 @@ class FrequencyTuningController(QObject):
         }
         self._set_stage_done_ui(4, success=True)
         self._enable_stage_btn(4)
+        self._show_stage4_as_rerun(True)
 
         if hasattr(self.view, "local_phase_status"):
             self.view.local_phase_status.setText("PI MODES DONE")

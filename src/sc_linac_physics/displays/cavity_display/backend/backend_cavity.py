@@ -5,12 +5,9 @@ Backend cavity fault monitoring and management with batch PV initialization.
 from collections import OrderedDict, defaultdict
 from datetime import datetime, timedelta
 from time import time
-from typing import DefaultDict, Optional, Dict, List, Tuple
+from typing import DefaultDict, Optional, Dict, Iterable, List, Tuple
 
-from lcls_tools.common.data.archiver import (
-    get_values_over_time_range,
-    ArchiveDataHandler,
-)
+import pandas as pd
 
 from sc_linac_physics.displays.cavity_display.backend.fault import (
     Fault,
@@ -28,8 +25,29 @@ from sc_linac_physics.displays.cavity_display.utils.utils import (
     display_hash,
     cavity_fault_logger,
 )
+from sc_linac_physics.utils.archiver import LOCAL_TZ
+from sc_linac_physics.utils.archiver_store import ArchiverStore, Progress
 from sc_linac_physics.utils.epics import PV, PVBatch
 from sc_linac_physics.utils.sc_linac.cavity import Cavity
+
+
+def _naive_pacific(stamps: Iterable[pd.Timestamp]) -> List[datetime]:
+    """Archiver timestamps as naive Pacific datetimes.
+
+    lcls_tools returned naive local times, and the heatmap compares fault
+    event times with naive times from its Qt date pickers. Converting here
+    keeps both as before.
+
+    When daylight saving time ends (first Sunday of November), Pacific
+    clocks go from 01:59 PDT back to 01:00 PST, so 01:00-01:59 happens
+    twice. A sample from each pass can get the same naive time, e.g. two
+    "01:30"s an hour apart. The events stay in archiver order, which is
+    chronological.
+    """
+    return [
+        ts.to_pydatetime().astimezone(LOCAL_TZ).replace(tzinfo=None)
+        for ts in stamps
+    ]
 
 
 class FaultLevel:
@@ -333,27 +351,55 @@ class BackendCavity(Cavity):
         )
 
     def get_fault_counts(
-        self, start_time: datetime, end_time: datetime
+        self,
+        start_time: datetime,
+        end_time: datetime,
+        progress: Progress = None,
     ) -> DefaultDict[str, FaultCounter]:
-        """Fault counts by TLC over a time range; see get_fault_history."""
-        counts, _ = self.get_fault_history(start_time, end_time)
+        """Count this cavity's faults by TLC between two times.
+
+        Reads the archiver through get_fault_history. Returns no counts if
+        the archiver query fails.
+        """
+        counts, _ = self.get_fault_history(start_time, end_time, progress)
         return counts
 
     def get_fault_history(
-        self, start_time: datetime, end_time: datetime
+        self,
+        start_time: datetime,
+        end_time: datetime,
+        progress: Progress = None,
     ) -> Tuple[DefaultDict[str, FaultCounter], List[FaultEvent]]:
         """Fetch this cavity's fault history from the archiver.
+
+        Reads through the shared ArchiverStore: months that ended over a
+        day ago come from disk after the first read, and only newer data is
+        asked of the archiver. The two PVs are read one after the other.
+        progress, if given, gets the store's per-month messages, prefixed
+        with which PV they are for.
 
         Returns (counts by TLC, chronological FaultEvents); both are
         empty if the archiver query fails. Callers fetching many
         cavities should batch the query themselves and use
         process_fault_history().
         """
+        store = ArchiverStore()
+
+        def labelled(what: str) -> Progress:
+            return progress and (lambda message: progress(f"{what}, {message}"))
+
         try:
-            data: Dict[str, ArchiveDataHandler] = get_values_over_time_range(
-                pv_list=[self.pv_addr("CUDSTATUS"), self.pv_addr("CUDSEVR")],
-                start_time=start_time,
-                end_time=end_time,
+            statuses = store.read(
+                self.pv_addr("CUDSTATUS"),
+                start_time,
+                end_time,
+                labelled("fault status"),
+            )
+            severities = store.read(
+                self.pv_addr("CUDSEVR"),
+                start_time,
+                end_time,
+                labelled("severity"),
             )
         except Exception as e:
             cavity_fault_logger.error(
@@ -362,16 +408,19 @@ class BackendCavity(Cavity):
             return defaultdict(FaultCounter), []
 
         return self.process_fault_history(
-            statuses=data[self.pv_addr("CUDSTATUS")],
-            severities=data[self.pv_addr("CUDSEVR")],
+            statuses=statuses, severities=severities
         )
 
     def process_fault_history(
         self,
-        statuses: ArchiveDataHandler,
-        severities: ArchiveDataHandler,
+        statuses: pd.DataFrame,
+        severities: pd.DataFrame,
     ) -> Tuple[DefaultDict[str, FaultCounter], List[FaultEvent]]:
         """Aggregate archived status/severity samples into counts and events.
+
+        statuses and severities are frames as returned by
+        utils.archiver.get_values_over_time_range or ArchiverStore.read. Every sample is used,
+        including ones the archiver marks invalid, as before.
 
         Note the archiver includes one sample from before the requested
         start (the last known value), so the first event can predate the
@@ -383,14 +432,17 @@ class BackendCavity(Cavity):
 
         # Both lists are chronological, so one merge pass finds the
         # severity in effect at each status (rescanning gets slow fast)
-        severity_values = severities.values
+        severity_values = severities["value"].tolist()
         severity_timestamps = [
-            self._round_to_10ms(ts) for ts in severities.timestamps
+            self._round_to_10ms(ts)
+            for ts in _naive_pacific(severities["timestamp"])
         ]
         severity_idx = 0
         current_severity = None
 
-        for status, status_ts in zip(statuses.values, statuses.timestamps):
+        for status, status_ts in zip(
+            statuses["value"].tolist(), _naive_pacific(statuses["timestamp"])
+        ):
             # The cavity number as status means OK; keep the event so
             # it's clear when a fault ended
             if status == str(self.number):
@@ -419,8 +471,9 @@ class BackendCavity(Cavity):
         try:
             return ts.replace(microsecond=round(ts.microsecond / 10000) * 10000)
         except ValueError:
-            # Rounding carried past the end of the second
-            return ts + timedelta(seconds=1)
+            # Rounding carried past the end of the second: .995 s and up
+            # rounds to the start of the next second, not next second + .99x
+            return ts.replace(microsecond=0) + timedelta(seconds=1)
 
     def run_through_faults(self) -> None:
         """Check all faults and update cavity status PVs (optimized batch version).

@@ -1,6 +1,7 @@
 """SSA Calibration commissioning display."""
 
 from PyQt5.QtCore import pyqtSlot
+from PyQt5.QtWidgets import QMessageBox
 
 from sc_linac_physics.applications.rf_commissioning.models.data_models import (
     CommissioningRecord,
@@ -49,6 +50,8 @@ class SSACharDisplay(BasePlaceholderDisplay):
             "on_run_automated_test": self.on_run_calibration,
             "on_pause_test": self.on_pause_test,
             "on_abort_test": self.on_abort,
+            "on_toggle_step_mode": self.on_toggle_step_mode,
+            "on_next_step": self.on_next_step,
             "on_push_slope": self.on_push_slope,
             "on_plot": self.on_plot,
         }
@@ -127,8 +130,38 @@ class SSACharDisplay(BasePlaceholderDisplay):
         self.controller.on_pause_test()
 
     @pyqtSlot()
+    def on_toggle_step_mode(self):
+        self.controller.on_toggle_step_mode()
+
+    @pyqtSlot()
+    def on_next_step(self):
+        self.controller.on_next_step()
+
+    @pyqtSlot()
     def on_push_slope(self):
-        self.controller.on_push_slope()
+        slope = self.controller.repush_slope_value()
+        measured = f"{slope:.5f}" if slope is not None else "unknown"
+        # Show which cavity, since this writes to the machine.
+        cavity = self.controller.repush_cavity_name() or "unknown"
+        text = (
+            "The calibration already pushed the new slope to the cavity.\n\n"
+            f"Push it again to {cavity} (PUSH_SSA_SLOPE)?\n"
+            f"Measured slope: {measured}"
+        )
+        if self._ask_confirm(text):
+            self.controller.on_push_slope()
+
+    def _ask_confirm(self, text: str) -> bool:
+        return (
+            QMessageBox.question(
+                self,
+                "Re-push SSA slope",
+                text,
+                QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No,
+            )
+            == QMessageBox.Yes
+        )
 
     @pyqtSlot()
     def on_plot(self):

@@ -3,11 +3,13 @@
 from .activity_feed import ActivityFeedWidget
 from .base import PhaseUIBase
 from .phase_builders import (
+    CavityCharUI,
     FrequencyTuningUI,
     GenericPhaseUI,
     PiezoPreRFUI,
     SSACharUI,
 )
+from .piezo_with_rf import PiezoWithRFUI
 from .styles import (
     LOCAL_CAP_STYLE,
     LOCAL_LABEL_STYLE,
@@ -23,8 +25,10 @@ from .styles import (
 __all__ = [
     "ActivityFeedWidget",
     "PhaseUIBase",
+    "CavityCharUI",
     "FrequencyTuningUI",
     "PiezoPreRFUI",
+    "PiezoWithRFUI",
     "SSACharUI",
     "GenericPhaseUI",
     "MONO_FONT_STACK",
