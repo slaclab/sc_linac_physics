@@ -17,11 +17,6 @@ from sc_linac_physics.utils.sc_linac.linac import Machine
 # How long one round of reads waits for missing PVs (a wrong prefix, a
 # field the record type lacks) before calling them "no response".
 CONNECT_TIMEOUT_S = 1.0
-# PV.batch_create waits on each PV in turn, so a missing PV costs its full
-# connection_timeout. It gets this much; _connect then waits once, against
-# one CONNECT_TIMEOUT_S deadline, for any PV still connecting. A suffix
-# makes ~60 candidates, so this keeps that round under a second.
-BATCH_WAIT_S = 0.005
 
 INPUT_TYPES = {"ai", "bi", "mbbi", "mbbiDirect", "longin", "int64in"}
 INPUT_TYPES |= {"stringin", "lsi", "waveform", "aai", "subArray"}
@@ -100,8 +95,11 @@ def candidates(name: str, cm: str, cav: int) -> List[str]:
 
 
 def _connect(names: Sequence[str]) -> List[PV]:
-    pvs = PV.batch_create(list(names), connection_timeout=BATCH_WAIT_S)
-    pvs = [pv for pv in pvs if pv is not None]
+    # PV() doesn't wait to connect, so every name starts connecting at once.
+    # Then wait once, against one CONNECT_TIMEOUT_S deadline, for any PV
+    # still connecting. A suffix makes ~60 candidates, so this keeps a round
+    # with missing PVs to about a second.
+    pvs = [PV(name) for name in names]
     deadline = time.monotonic() + CONNECT_TIMEOUT_S
     for pv in pvs:
         if not pv.connected:

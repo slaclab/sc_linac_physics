@@ -49,19 +49,18 @@ class FakePV:
 
 @pytest.fixture
 def serve():
-    """Patch PV so batch_create serves the given {name: string} dict."""
+    """Patch PV so each PV(name) serves the given {name: string} dict."""
     created = []
 
     def _serve(served, enums=None):
         enums = enums or {}
 
-        def batch_create(names, **kwargs):
-            pvs = [FakePV(n, served, enums.get(n)) for n in names]
-            created.extend(pvs)
-            return pvs
+        def make_pv(name, **kwargs):
+            pv = FakePV(name, served, enums.get(name))
+            created.append(pv)
+            return pv
 
-        fake = MagicMock()
-        fake.batch_create.side_effect = batch_create
+        fake = MagicMock(side_effect=make_pv)
         patcher = patch.object(pv_info, "PV", fake)
         patcher.start()
         return created
@@ -419,9 +418,12 @@ class TestScan:
 
     def test_scan_read_in_the_same_batch(self, serve):
         created = serve(DECARAD)
-        describe(R + "GAMMAAVE")
-        batches = pv_info.PV.batch_create.call_args_list
-        head = [b.args[0] for b in batches if R + "GAMMAAVE.RTYP" in b.args[0]]
+        with patch.object(
+            pv_info, "_connect", wraps=pv_info._connect
+        ) as connect:
+            describe(R + "GAMMAAVE")
+        batches = [list(c.args[0]) for c in connect.call_args_list]
+        head = [b for b in batches if R + "GAMMAAVE.RTYP" in b]
         assert R + "GAMMAAVE.SCAN" in head[0]
         assert [pv.pvname for pv in created].count(R + "GAMMAHST.SCAN") == 1
 
